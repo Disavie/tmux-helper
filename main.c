@@ -19,6 +19,7 @@ typedef struct{
 }Cursor;
 
 static Cursor curs = {.row = 1, .col =1 };
+static Cursor oldcurs = {.row = 1, .col =1 };
 
 #define LOG(x) printf("LOG: %s",x);
 
@@ -42,20 +43,17 @@ movecursor(){
   return 0;
 }
 void
-draw_rectangle(int y1, int x1, int y2, int x2) {
-    // Draw horizontal lines
-    mvhline(y1, x1, 0, x2 - x1);
-    mvhline(y2, x1, 0, x2 - x1);
-    
-    // Draw vertical lines
-    mvvline(y1, x1, 0, y2 - y1);
-    mvvline(y1, x2, 0, y2 - y1);
-    
-    // Draw the four corners
-    mvaddch(y1, x1, ACS_ULCORNER);
-    mvaddch(y2, x1, ACS_LLCORNER);
-    mvaddch(y1, x2, ACS_URCORNER);
-    mvaddch(y2, x2, ACS_LRCORNER);
+draw_rectangle(WINDOW *win, int y1, int x1, int y2, int x2) {
+    mvwhline(win, y1, x1, 0, x2 - x1);
+    mvwhline(win, y2, x1, 0, x2 - x1);
+
+    mvwvline(win, y1, x1, 0, y2 - y1);
+    mvwvline(win, y1, x2, 0, y2 - y1);
+
+    mvwaddch(win, y1, x1, ACS_ULCORNER);
+    mvwaddch(win, y2, x1, ACS_LLCORNER);
+    mvwaddch(win, y1, x2, ACS_URCORNER);
+    mvwaddch(win, y2, x2, ACS_LRCORNER);
 }
 
 int main(int argc, char *argv[]){
@@ -77,11 +75,15 @@ int main(int argc, char *argv[]){
   char c;
   for(;;){
     wclear(primary);
-    draw_rectangle(curs.row, 0+1, curs.row+1, maxx - 1- 1);
+    draw_rectangle(primary, curs.row, 0+1, curs.row+1, maxx - 1- 1);
+    box(primary, 0, 0); // < poop for now, wclear clears entire win so need to re-box it
 
     //TODO add a window stack and refresh in order, replace below with refresh_all()
-    wrefresh(primary);
     movecursor();
+
+    //wrefresh does both of the below, calling them seperatly allows me to update many windows without multiple 'doupdates' essentially
+    wnoutrefresh(primary);
+    doupdate();
     c = getch();
     switch(c){
       case 'q':
