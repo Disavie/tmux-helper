@@ -21,16 +21,16 @@ static Cursor curs;
 static char buf[512];
 static int starty, startx;
 static int tmux_env;
-
+void (*go)(char *);
 
 void attach_to_session(char *sel);
 void switch_to_session(char *sel);
 static inline int min(const int a, const int b){return a < b ? a : b;};
 void get_tmux_sessions();
 WINDOW * create_window(int y, int x, int my, int mx);
+WINDOW * create_inner_win(WINDOW *parent);
 void wclamp_cursor(WINDOW *win);
 void print_selection_win(WINDOW *win);
-void (*go)(char *);
 
 int
 main (int argc, char * argv[]){
@@ -56,10 +56,13 @@ main (int argc, char * argv[]){
   refresh();
   MEVENT ev;
   const char *selection;
-  WINDOW *win = create_window(starty, startx, min(LINES,sess_count), COLS); 
+  WINDOW *win = create_window(starty, startx, min(LINES,sess_count + 2), COLS); 
+  WINDOW *inner_win = create_inner_win(win); 
+
+  getbegyx(inner_win, curs.row, curs.col);
   for(;;){
-    wclamp_cursor(win);
-    print_selection_win(win);
+    wclamp_cursor(inner_win);
+    print_selection_win(inner_win);
     move(curs.row, curs.col);
     c = getch();
     switch (c){
@@ -80,7 +83,7 @@ main (int argc, char * argv[]){
       case KEY_MOUSE:
         if(getmouse(&ev) == OK){
           if(ev.bstate == BUTTON1_PRESSED | ev.bstate == BUTTON1_CLICKED){
-            if(wmouse_trafo(win, &ev.y , &ev.x, true)){
+            if(wmouse_trafo(inner_win, &ev.y , &ev.x, true)){
               curs.row = ev.y;
               curs.col = ev.x;
             }
@@ -96,6 +99,7 @@ main (int argc, char * argv[]){
     }
   }
 exit_loop:
+  delwin(inner_win);
   delwin(win);
   endwin();
   //Here we go!
@@ -149,7 +153,17 @@ get_tmux_sessions(){
     s = strtok(NULL, "\n");
   }
 }
-WINDOW * create_window(int y, int x, int my, int mx){
+
+WINDOW*
+create_inner_win(WINDOW *parent){
+  int my, mx;
+  getmaxyx(parent,my,mx);
+  WINDOW *win = derwin(parent, my - 2 , mx - 2, 1, 1);
+  wrefresh(win);
+  return win;
+}
+WINDOW*
+create_window(int y, int x, int my, int mx){
   WINDOW *win = newwin(my,mx,y,x);
   box(win,0,0);
   wrefresh(win);
@@ -157,13 +171,14 @@ WINDOW * create_window(int y, int x, int my, int mx){
 }
 void
 wclamp_cursor(WINDOW *win){
-  int my, mx;
+  int my, mx, y, x;
   getmaxyx(win, my, mx);
-  if(curs.row > my - 1) curs.row = my - 1;
-  else if (curs.row < 0) curs.row = 0;
+  getbegyx(win, y, x);
+  if(curs.row > y + my - 1) curs.row = y + my - 1;
+  else if (curs.row < y) curs.row = y;
 
-  if(curs.col > mx - 1) curs.col = mx - 1;
-  else if (curs.col < 0) curs.col = 0;
+  if(curs.col > x + mx - 1) curs.col = x + mx - 1;
+  else if (curs.col < x) curs.col = x;
 }
 
 void
@@ -171,9 +186,9 @@ print_selection_win(WINDOW *win){
     int y, x;
     getbegyx(win, y, x);
     for(int i = 0; i < sess_count; i++){
-      if(curs.row == i) wattron(win, A_REVERSE);
-      mvwprintw(win,y + i,0,"%s\n", tmux_sessions[i]);
-      if(curs.row == i) wattroff(win, A_REVERSE);
+      if(curs.row == i+y) wattron(win, A_REVERSE);
+      mvwprintw(win,i,0,"%s\n", tmux_sessions[i]);
+      if(curs.row == i+y) wattroff(win, A_REVERSE);
     }
     wrefresh(win);
 }
