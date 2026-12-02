@@ -1,13 +1,15 @@
 #!/usr/bin/bash
-DEST="mgr"
+INSTALL_PATH="${HOME}/.local/bin/"
+OF="mgr"
 CC="gcc"
 SRC="./"
-SRC_FILES="${SRC}main.c"
+SRC_FILES="${SRC}mgr.c"
 DBG_FLAGS="-g --fsanitize=address"
 INC="-lncurses"
 if [ "$1" == "--DEBUG" ]; then
-  $CC $DBG_FLAGS $SRC_FILES $INC -o $DEST
+  $CC $DBG_FLAGS $SRC_FILES $INC -o $OF
 else
-  $CC $SRC_FILES $INC -o $DEST
+  $CC $SRC_FILES $INC -o $OF
 fi
+cp "./${OF}" "${INSTALL_PATH}${OF}"
 

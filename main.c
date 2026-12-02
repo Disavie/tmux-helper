@@ -75,7 +75,7 @@ int main(int argc, char *argv[]){
   char c;
   for(;;){
     wclear(primary);
-    draw_rectangle(primary, curs.row, 0+1, curs.row+1, maxx - 1- 1);
+    draw_rectangle(primary, curs.row-1, 0+1, curs.row+1, maxx - 1- 1);
     box(primary, 0, 0); // < poop for now, wclear clears entire win so need to re-box it
 
     //TODO add a window stack and refresh in order, replace below with refresh_all()

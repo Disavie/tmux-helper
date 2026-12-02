@@ -1,0 +1,167 @@
+#include <ncurses.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <unistd.h>
+#include <sys/wait.h>
+#include <string.h>
+
+#define PIPE_READ 0
+#define PIPE_WRITE 1
+#define MAX_SESSIONS 64
+
+typedef struct{
+  int row;
+  int col;
+}Cursor;
+
+
+static const char *tmux_sessions[MAX_SESSIONS];
+static int sess_count = 0;
+static Cursor curs;
+static char buf[512];
+static int starty, startx;
+static int tmux_env;
+
+
+void attach_to_session(char *sel);
+void switch_to_session(char *sel);
+static inline int min(const int a, const int b){return a < b ? a : b;};
+void get_tmux_sessions();
+WINDOW * create_window(int y, int x, int my, int mx);
+void wclamp_cursor(WINDOW *win);
+void print_selection_win(WINDOW *win);
+void (*go)(char *);
+
+int
+main (int argc, char * argv[]){
+  //Are we in tmux already?
+  tmux_env = getenv("TMUX") != NULL ? 1 : 0; 
+  if(tmux_env) go = switch_to_session;
+  else go = attach_to_session;
+
+  initscr();
+  noecho(); // echo()
+  cbreak(); //or use raw()
+  keypad(stdscr, true); //<  Allow function keys
+//  start_color();
+
+  getbegyx(stdscr, starty, startx);
+
+
+  get_tmux_sessions();
+  printw("q to exit");
+  move(0,0);
+  static int c;
+  refresh();
+
+  const char *selection;
+  WINDOW *win = create_window(starty, startx, min(LINES,sess_count), COLS); 
+  for(;;){
+    wclamp_cursor(win);
+    print_selection_win(win);
+    move(curs.row, curs.col);
+    c = getch();
+    switch (c){
+      case 'q':
+        goto exit_loop;
+      case 'h':
+        curs.col--;
+        break;
+      case 'l':
+        curs.col++;
+        break;
+      case 'j':
+        curs.row++;
+        break;
+      case 'k':
+        curs.row--;
+        break;
+      case '\n':
+        selection = curs.row != sess_count-1 ? tmux_sessions[curs.row] : NULL;
+        goto exit_loop;
+      default:
+        break;
+    }
+  }
+exit_loop:
+  delwin(win);
+  endwin();
+  //Here we go!
+  go((char *)selection);
+  return EXIT_SUCCESS;
+}
+
+void
+switch_to_session(char *sel){
+  if(sel == NULL)
+    return;
+  //Selection is a full description, only pass up until the first ':' and let tmux fuzzy figure it out from there
+  sel[strchr(sel,':') - sel] = 0;
+  const char *cmd[] = {"tmux", "switch-client", "-t", sel, NULL};
+  execvp(cmd[0], (char **)cmd);
+}
+
+void
+attach_to_session(char *sel){
+  if(sel == NULL)
+    return;
+  //Selection is a full description, only pass up until the first ':' and let tmux fuzzy figure it out from there
+  sel[strchr(sel,':') - sel] = 0;
+  const char *cmd[] = {"tmux", "attach", "-t", sel, NULL};
+  execvp(cmd[0], (char **)cmd);
+}
+
+void
+get_tmux_sessions(){
+
+  int fd[2];
+  pipe(fd);
+
+  pid_t pid = fork();
+  if(pid == 0){ //< child
+    const char *cmd[] = {"tmux", "list-sessions", NULL};
+    close(fd[PIPE_READ]);
+    dup2(fd[PIPE_WRITE], STDOUT_FILENO);
+    execvp(cmd[0], (char **)cmd);
+
+  }
+  close(fd[PIPE_WRITE]);
+  int bytes = read(fd[PIPE_READ], buf, sizeof(buf));
+  buf[512 -1] = 0;
+  close(fd[PIPE_READ]);
+  char * s = strtok(buf, "\n");
+  waitpid(pid, NULL, 0);
+  for(int i = 0; i < MAX_SESSIONS; i++){
+    s = strtok(NULL, "\n");
+    tmux_sessions[sess_count++] = s;
+    if(s == NULL) break;
+  }
+}
+WINDOW * create_window(int y, int x, int my, int mx){
+  WINDOW *win = newwin(my,mx,y,x);
+  box(win,0,0);
+  wrefresh(win);
+  return win;
+}
+void
+wclamp_cursor(WINDOW *win){
+  int my, mx;
+  getmaxyx(win, my, mx);
+  if(curs.row > my - 1) curs.row = my - 1;
+  else if (curs.row < 0) curs.row = 0;
+
+  if(curs.col > mx - 1) curs.col = mx - 1;
+  else if (curs.col < 0) curs.col = 0;
+}
+
+void
+print_selection_win(WINDOW *win){
+    int y, x;
+    getbegyx(win, y, x);
+    for(int i = y; i < sess_count; i++){
+      if(curs.row == i) wattron(win, A_REVERSE);
+      mvwprintw(win,i,0,"%s\n", tmux_sessions[i]);
+      if(curs.row == i) wattroff(win, A_REVERSE);
+    }
+    wrefresh(win);
+}
