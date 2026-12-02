@@ -29,7 +29,6 @@ void switch_to_session(char *sel);
 static inline int min(const int a, const int b){return a < b ? a : b;};
 void get_tmux_sessions();
 WINDOW * create_window(int y, int x, int my, int mx);
-void wclamp_cursor(WINDOW *win);
 void print_selection_win(WINDOW *win);
 
 int
@@ -44,7 +43,7 @@ main (int argc, char * argv[]){
   cbreak(); //or use raw()
   keypad(stdscr, true); //<  Allow function keys
 //  start_color();
-  mousemask(ALL_MOUSE_EVENTS | ~REPORT_MOUSE_POSITION,NULL);
+  mousemask(ALL_MOUSE_EVENTS & ~REPORT_MOUSE_POSITION,NULL);
 
   get_tmux_sessions();
   getbegyx(stdscr, starty, startx);
@@ -68,8 +67,11 @@ main (int argc, char * argv[]){
 
   WINDOW *active_win = tmux_sessions_win;
   for(;;){
-    wclamp_cursor(tmux_sessions_win);
-    print_selection_win(tmux_sessions_win);
+    if(active_win == tmux_sessions_win)
+      print_selection_win(active_win);
+    else{
+      ;
+    }
     c = getch();
     switch (c){
       case 'q':
@@ -87,7 +89,8 @@ main (int argc, char * argv[]){
       case KEY_MOUSE:
         if(getmouse(&ev) == OK){
           if(ev.bstate == BUTTON1_PRESSED | ev.bstate == BUTTON1_CLICKED){
-            if(wmouse_trafo(tmux_sessions_win, &ev.y , &ev.x, true)){
+            if(wmouse_trafo(active_win, &ev.y , &ev.x, true)){
+              sel_sess_idx = ev.y - 1;
               //TODO FIX
             }
           }   
@@ -111,9 +114,15 @@ exit_loop:
 }
 
 void
+detach_session(){
+  const char *cmd[] = {"tmux", "detach", NULL};
+  execvp(cmd[0], (char **)cmd);
+}
+
+void
 switch_to_session(char *sel){
   if(sel == NULL)
-    return;
+    ;
   //Selection is a full description, only pass up until the first ':' and let tmux fuzzy figure it out from there
   sel[strchr(sel,':') - sel] = 0;
   const char *cmd[] = {"tmux", "switch-client", "-t", sel, NULL};
@@ -150,6 +159,7 @@ get_tmux_sessions(){
   close(fd[PIPE_READ]);
   char * s = strtok(buf, "\n");
   waitpid(pid, NULL, 0);
+
   for(int i = 0; i < MAX_SESSIONS; i++){
     tmux_sessions[sess_count++] = s;
     if(s == NULL) break;
@@ -165,22 +175,15 @@ create_window(int y, int x, int my, int mx){
   return win;
 }
 void
-wclamp_cursor(WINDOW *win){
-  int my, mx, y, x;
-  getmaxyx(win, my, mx);
-  getbegyx(win, y, x);
-  if(curs.row > y + my - 1) curs.row = y + my - 1;
-  else if (curs.row < y) curs.row = y;
-
-  if(curs.col > x + mx - 1) curs.col = x + mx - 1;
-  else if (curs.col < x) curs.col = x;
-}
-
-void
 print_selection_win(WINDOW *win){
 
     if(sel_sess_idx > sess_count - 1) sel_sess_idx = sess_count - 1;
     if(sel_sess_idx < 0) sel_sess_idx = 0;
+
+    wattron(win, A_BOLD);
+    char *title="Active tmux sessions:";
+    mvwprintw(win, 0, (getmaxx(win) - strlen(title))/2, "%s", title);
+    wattroff(win, A_BOLD);
 
     for(int i = 0; i < sess_count; i++){
       if(sel_sess_idx == i) wattron(win, A_REVERSE);
