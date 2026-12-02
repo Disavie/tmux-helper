@@ -8,6 +8,8 @@
 #define PIPE_READ 0
 #define PIPE_WRITE 1
 #define MAX_SESSIONS 64
+#define CTRL_C 0x3
+#define CTRL_D 0x4
 
 typedef struct{
   int row;
@@ -21,11 +23,12 @@ static Cursor curs;
 static char buf[512];
 static int starty, startx;
 static int tmux_env;
-void (*go)(char *);
+void (*go)(void *);
 static int sel_sess_idx = 0;
 
-void attach_to_session(char *sel);
-void switch_to_session(char *sel);
+void detach_session(void *a);
+void attach_to_session(void *sel);
+void switch_to_session(void *sel);
 static inline int min(const int a, const int b){return a < b ? a : b;};
 void get_tmux_sessions();
 WINDOW * create_window(int y, int x, int my, int mx);
@@ -40,7 +43,8 @@ main (int argc, char * argv[]){
 
   initscr();
   noecho(); // echo()
-  cbreak(); //or use raw()
+  //cbreak(); //or use raw()
+  raw();
   keypad(stdscr, true); //<  Allow function keys
 //  start_color();
   mousemask(ALL_MOUSE_EVENTS & ~REPORT_MOUSE_POSITION,NULL);
@@ -74,6 +78,12 @@ main (int argc, char * argv[]){
     }
     c = getch();
     switch (c){
+      case CTRL_C:
+        goto exit_loop;
+      case CTRL_D:
+        go = detach_session;
+        break;
+/* regular cases */
       case 'q':
         goto exit_loop;
       case 'h':
@@ -96,7 +106,9 @@ main (int argc, char * argv[]){
           }   
         break;
         }
+      case '\r':
       case '\n':
+      case KEY_ENTER:
         //Last entry is (null), set selection to NULL and we handle later
         selection = sel_sess_idx != sess_count-1 ? tmux_sessions[sel_sess_idx] : NULL;
         goto exit_loop;
@@ -114,27 +126,29 @@ exit_loop:
 }
 
 void
-detach_session(){
+detach_session(void * a){
   const char *cmd[] = {"tmux", "detach", NULL};
   execvp(cmd[0], (char **)cmd);
 }
 
 void
-switch_to_session(char *sel){
+switch_to_session(void *sel){
   if(sel == NULL)
-    ;
+    return;
+  char *selected = (char *)sel;
   //Selection is a full description, only pass up until the first ':' and let tmux fuzzy figure it out from there
-  sel[strchr(sel,':') - sel] = 0;
+  selected[strchr(selected,':') - selected] = 0;
   const char *cmd[] = {"tmux", "switch-client", "-t", sel, NULL};
   execvp(cmd[0], (char **)cmd);
 }
 
 void
-attach_to_session(char *sel){
+attach_to_session(void *sel){
   if(sel == NULL)
     return;
   //Selection is a full description, only pass up until the first ':' and let tmux fuzzy figure it out from there
-  sel[strchr(sel,':') - sel] = 0;
+  char *selected = (char *)sel;
+  selected[strchr(selected,':') - selected] = 0;
   const char *cmd[] = {"tmux", "attach", "-t", sel, NULL};
   execvp(cmd[0], (char **)cmd);
 }
