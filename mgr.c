@@ -29,7 +29,6 @@ void switch_to_session(char *sel);
 static inline int min(const int a, const int b){return a < b ? a : b;};
 void get_tmux_sessions();
 WINDOW * create_window(int y, int x, int my, int mx);
-WINDOW * create_inner_win(WINDOW *parent);
 void wclamp_cursor(WINDOW *win);
 void print_selection_win(WINDOW *win);
 
@@ -58,7 +57,6 @@ main (int argc, char * argv[]){
   MEVENT ev;
   const char *selection;
   WINDOW *tmux_sessions_win = create_window(starty, startx, min(LINES,sess_count + 2), COLS); 
-  WINDOW *inner_tmux_sessions_win = create_inner_win(tmux_sessions_win); 
 
   int tmy, tmx, sy, sx;
   getmaxyx(tmux_sessions_win, tmy, tmx);
@@ -67,38 +65,30 @@ main (int argc, char * argv[]){
   int cy = sy + tmy;   // first row below the sessions window
   int cx = sx;         // align with its left edge
   WINDOW *creation_win = create_window(cy, cx, LINES-tmy, COLS); 
-  WINDOW *inner_creation = create_inner_win(creation_win); 
 
-  WINDOW *active_win = inner_tmux_sessions_win;
-  getbegyx(inner_tmux_sessions_win, curs.row, curs.col);
+  WINDOW *active_win = tmux_sessions_win;
   for(;;){
-    wclamp_cursor(active_win);
-    print_selection_win(inner_tmux_sessions_win);
-    move(curs.row, curs.col);
+    wclamp_cursor(tmux_sessions_win);
+    print_selection_win(tmux_sessions_win);
     c = getch();
     switch (c){
       case 'q':
         goto exit_loop;
       case 'h':
-        curs.col--;
         break;
       case 'l':
-        curs.col++;
         break;
       case 'j':
-        curs.row++;
         sel_sess_idx++;
         break;
       case 'k':
-        curs.row--;
         sel_sess_idx--;
         break;
       case KEY_MOUSE:
         if(getmouse(&ev) == OK){
           if(ev.bstate == BUTTON1_PRESSED | ev.bstate == BUTTON1_CLICKED){
-            if(wmouse_trafo(inner_tmux_sessions_win, &ev.y , &ev.x, true)){
-              curs.row = ev.y;
-              curs.col = ev.x;
+            if(wmouse_trafo(tmux_sessions_win, &ev.y , &ev.x, true)){
+              //TODO FIX
             }
           }   
         break;
@@ -112,9 +102,7 @@ main (int argc, char * argv[]){
     }
   }
 exit_loop:
-  delwin(inner_creation);
   delwin(creation_win);
-  delwin(inner_tmux_sessions_win);
   delwin(tmux_sessions_win);
   endwin();
   //Here we go!
@@ -170,14 +158,6 @@ get_tmux_sessions(){
 }
 
 WINDOW*
-create_inner_win(WINDOW *parent){
-  int my, mx;
-  getmaxyx(parent,my,mx);
-  WINDOW *win = derwin(parent, my - 2 , mx - 2, 1, 1);
-  wrefresh(win);
-  return win;
-}
-WINDOW*
 create_window(int y, int x, int my, int mx){
   WINDOW *win = newwin(my,mx,y,x);
   box(win,0,0);
@@ -204,7 +184,7 @@ print_selection_win(WINDOW *win){
 
     for(int i = 0; i < sess_count; i++){
       if(sel_sess_idx == i) wattron(win, A_REVERSE);
-      mvwprintw(win,i,0,"%s", tmux_sessions[i]);
+      mvwprintw(win,i+1,1,"%s", tmux_sessions[i]);
       if(sel_sess_idx == i) wattroff(win, A_REVERSE);
     }
     wrefresh(win);
