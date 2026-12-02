@@ -45,10 +45,10 @@ main (int argc, char * argv[]){
   keypad(stdscr, true); //<  Allow function keys
 //  start_color();
 
+  get_tmux_sessions();
   getbegyx(stdscr, starty, startx);
 
 
-  get_tmux_sessions();
   printw("q to exit");
   move(0,0);
   static int c;
@@ -132,9 +132,9 @@ get_tmux_sessions(){
   char * s = strtok(buf, "\n");
   waitpid(pid, NULL, 0);
   for(int i = 0; i < MAX_SESSIONS; i++){
-    s = strtok(NULL, "\n");
     tmux_sessions[sess_count++] = s;
     if(s == NULL) break;
+    s = strtok(NULL, "\n");
   }
 }
 WINDOW * create_window(int y, int x, int my, int mx){
@@ -158,9 +158,9 @@ void
 print_selection_win(WINDOW *win){
     int y, x;
     getbegyx(win, y, x);
-    for(int i = y; i < sess_count; i++){
+    for(int i = 0; i < sess_count; i++){
       if(curs.row == i) wattron(win, A_REVERSE);
-      mvwprintw(win,i,0,"%s\n", tmux_sessions[i]);
+      mvwprintw(win,y + i,0,"%s\n", tmux_sessions[i]);
       if(curs.row == i) wattroff(win, A_REVERSE);
     }
     wrefresh(win);
