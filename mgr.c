@@ -22,6 +22,7 @@ static char buf[512];
 static int starty, startx;
 static int tmux_env;
 void (*go)(char *);
+static int sel_sess_idx = 0;
 
 void attach_to_session(char *sel);
 void switch_to_session(char *sel);
@@ -56,13 +57,23 @@ main (int argc, char * argv[]){
   refresh();
   MEVENT ev;
   const char *selection;
-  WINDOW *win = create_window(starty, startx, min(LINES,sess_count + 2), COLS); 
-  WINDOW *inner_win = create_inner_win(win); 
+  WINDOW *tmux_sessions_win = create_window(starty, startx, min(LINES,sess_count + 2), COLS); 
+  WINDOW *inner_tmux_sessions_win = create_inner_win(tmux_sessions_win); 
 
-  getbegyx(inner_win, curs.row, curs.col);
+  int tmy, tmx, sy, sx;
+  getmaxyx(tmux_sessions_win, tmy, tmx);
+  getbegyx(tmux_sessions_win, sy, sx);
+
+  int cy = sy + tmy;   // first row below the sessions window
+  int cx = sx;         // align with its left edge
+  WINDOW *creation_win = create_window(cy, cx, LINES-tmy, COLS); 
+  WINDOW *inner_creation = create_inner_win(creation_win); 
+
+  WINDOW *active_win = inner_tmux_sessions_win;
+  getbegyx(inner_tmux_sessions_win, curs.row, curs.col);
   for(;;){
-    wclamp_cursor(inner_win);
-    print_selection_win(inner_win);
+    wclamp_cursor(active_win);
+    print_selection_win(inner_tmux_sessions_win);
     move(curs.row, curs.col);
     c = getch();
     switch (c){
@@ -76,14 +87,16 @@ main (int argc, char * argv[]){
         break;
       case 'j':
         curs.row++;
+        sel_sess_idx++;
         break;
       case 'k':
         curs.row--;
+        sel_sess_idx--;
         break;
       case KEY_MOUSE:
         if(getmouse(&ev) == OK){
           if(ev.bstate == BUTTON1_PRESSED | ev.bstate == BUTTON1_CLICKED){
-            if(wmouse_trafo(inner_win, &ev.y , &ev.x, true)){
+            if(wmouse_trafo(inner_tmux_sessions_win, &ev.y , &ev.x, true)){
               curs.row = ev.y;
               curs.col = ev.x;
             }
@@ -92,15 +105,17 @@ main (int argc, char * argv[]){
         }
       case '\n':
         //Last entry is (null), set selection to NULL and we handle later
-        selection = curs.row != sess_count-1 ? tmux_sessions[curs.row] : NULL;
+        selection = sel_sess_idx != sess_count-1 ? tmux_sessions[sel_sess_idx] : NULL;
         goto exit_loop;
       default:
         break;
     }
   }
 exit_loop:
-  delwin(inner_win);
-  delwin(win);
+  delwin(inner_creation);
+  delwin(creation_win);
+  delwin(inner_tmux_sessions_win);
+  delwin(tmux_sessions_win);
   endwin();
   //Here we go!
   go((char *)selection);
@@ -183,12 +198,14 @@ wclamp_cursor(WINDOW *win){
 
 void
 print_selection_win(WINDOW *win){
-    int y, x;
-    getbegyx(win, y, x);
+
+    if(sel_sess_idx > sess_count - 1) sel_sess_idx = sess_count - 1;
+    if(sel_sess_idx < 0) sel_sess_idx = 0;
+
     for(int i = 0; i < sess_count; i++){
-      if(curs.row == i+y) wattron(win, A_REVERSE);
-      mvwprintw(win,i,0,"%s\n", tmux_sessions[i]);
-      if(curs.row == i+y) wattroff(win, A_REVERSE);
+      if(sel_sess_idx == i) wattron(win, A_REVERSE);
+      mvwprintw(win,i,0,"%s", tmux_sessions[i]);
+      if(sel_sess_idx == i) wattroff(win, A_REVERSE);
     }
     wrefresh(win);
 }
