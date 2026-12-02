@@ -44,6 +44,7 @@ main (int argc, char * argv[]){
   cbreak(); //or use raw()
   keypad(stdscr, true); //<  Allow function keys
 //  start_color();
+  mousemask(ALL_MOUSE_EVENTS | ~REPORT_MOUSE_POSITION,NULL);
 
   get_tmux_sessions();
   getbegyx(stdscr, starty, startx);
@@ -53,7 +54,7 @@ main (int argc, char * argv[]){
   move(0,0);
   static int c;
   refresh();
-
+  MEVENT ev;
   const char *selection;
   WINDOW *win = create_window(starty, startx, min(LINES,sess_count), COLS); 
   for(;;){
@@ -76,7 +77,21 @@ main (int argc, char * argv[]){
       case 'k':
         curs.row--;
         break;
+      case KEY_MOUSE:
+        if(getmouse(&ev) == OK){
+          if(ev.bstate == BUTTON1_PRESSED | ev.bstate == BUTTON1_CLICKED){
+            curs.row = ev.y;
+            curs.col = ev.x;
+          }else if(ev.bstate == BUTTON1_DOUBLE_CLICKED){
+            curs.row = ev.y;
+            curs.col = ev.x;
+            goto selection_time;
+          }
+        }
+        break;
       case '\n':
+selection_time:
+        //Last entry is (null), set selection to NULL and we handle later
         selection = curs.row != sess_count-1 ? tmux_sessions[curs.row] : NULL;
         goto exit_loop;
       default:
