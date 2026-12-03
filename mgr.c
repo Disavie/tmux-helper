@@ -41,13 +41,14 @@ typedef enum{
 
   CREATE_BUTTON,
 }creation_info_idx;
-static const char *create_fields[] = {
-  "session name:    ",
-  "session path:    ",
-  "[ ] autosave session on detach? (TODO)",
-  "[ ] start a git repo?",
-  "[ ] include build scripts? (TODO)",
-  "[LETS GO]",
+static const char *create_fields[][2] = {
+  //Printed                                 //Current value
+  {"session name:    ",                      " "},
+  {"session path:    ",                      " "},
+  {"[ ] autosave session on detach? (TODO)", " "},
+  {"[ ] start a git repo?",                  " "},
+  {"[ ] include build scripts? (TODO)",      " "},
+  {"[LETS GO]",                              " "},
 };
 #define CREATE_FIELDS ((int)(sizeof(create_fields)/sizeof(create_fields[0])))
 
@@ -71,6 +72,7 @@ WINDOW * create_window(int y, int x, int my, int mx);
 int update_sessions_win(WINDOW *win, int sel_idx);
 int update_create_win(WINDOW *win, int sel_idx);
 void update_inf_win(WINDOW *win);
+int update_creation_values(void * val, int sel_idx);
 
 static int
 timecmp(const void *s1, const void *s2){
@@ -126,6 +128,11 @@ main (int argc, char * argv[]){
     
 
     update_selection_window = (active_win == tmux_sessions_win ? update_sessions_win: update_create_win);
+
+    if(active_win == creation_win){
+      update_creation_values(&c, update_selection_window(active_win,0));
+    }
+
     update_selection_window(active_win, delta_idx);
     update_inf_win(inf_win);
 
@@ -170,6 +177,7 @@ main (int argc, char * argv[]){
           }   
         break;
         }
+
       case '\r':
       case '\n':
       case KEY_ENTER:{
@@ -186,6 +194,7 @@ main (int argc, char * argv[]){
       default:
         break;
     }
+
   }
 exit_loop:
   delwin(creation_win);
@@ -283,6 +292,26 @@ update_sessions_win(WINDOW *win, int sel_idx){
 }
 
 int
+update_creation_values(void * val, int sel_idx){
+  switch(sel_idx){
+    case AUTOSAVE_BUTTON:
+    case CREATE_GIT_BUTTON:
+    case INCLUDE_BUILD_SCRIPTS_BUTTON:
+      if(*(char *)val == ' '){
+        create_fields[sel_idx][1] = strcmp(create_fields[sel_idx][1], " ") == 0  ? "x" : " " ;
+      }
+      break;
+    case CREATE_BUTTON:
+      break;
+    case SESSION_NAME:
+      break;
+    case STARTING_PATH:
+      break;
+  }
+  return 0;
+}
+
+int
 update_create_win(WINDOW *win, int sel_idx){
 
   static int cur_sel = 0;
@@ -301,14 +330,32 @@ update_create_win(WINDOW *win, int sel_idx){
   mvwprintw(win, 0, (mx - strlen(title))/2, "%s", title);
   wattroff(win, A_BOLD);
 
+
+
   int section = 0;
   for(int i = 0; i < CREATE_FIELDS; i++){
     if(cur_sel == i && !first_update) wattron(win, A_REVERSE);
-
+    //Print the setting display first
     if(i == CREATE_BUTTON)
-      mvwprintw(win,my-2,mx/2,"%s", create_fields[i]);
+      mvwprintw(win,my-2,mx/2,"%s", create_fields[i][0]);
     else
-      mvwprintw(win,i+section+1,1,"%s", create_fields[i]);
+      mvwprintw(win,i+section+1,1,"%s", create_fields[i][0]);
+
+    //Now go back and print its current value
+    switch(i){
+      case AUTOSAVE_BUTTON:
+      case CREATE_GIT_BUTTON:
+      case INCLUDE_BUILD_SCRIPTS_BUTTON:
+          mvwprintw(win, i+section+1, 1 + strchr(create_fields[i][0], ' ') - create_fields[i][0], "%s", create_fields[i][1]);
+          //mvwprintw(win, i+section+1, 1 + 1, "%s", create_fields[i][1]);
+        break;
+      case CREATE_BUTTON:
+        break;
+      case SESSION_NAME:
+        break;
+      case STARTING_PATH:
+        break;
+    }
 
     if(cur_sel == i && !first_update) wattroff(win, A_REVERSE);
 
