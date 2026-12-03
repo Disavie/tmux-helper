@@ -12,10 +12,6 @@
 #define CTRL_C 0x3
 #define CTRL_D 0x4
 
-typedef struct{
-  int row;
-  int col;
-}Cursor;
 
 typedef enum{
   __NAME = 0, //<Dont use this, its for the formatted active-indicated name
@@ -34,6 +30,7 @@ static const char *info_names[] = {
   "last active:     "
 };
 #define INFO_FIELDS (sizeof(info_names)/sizeof(info_names[0]))
+
 typedef enum{
   SESSION_NAME,
   STARTING_PATH,
@@ -42,9 +39,10 @@ static const char *create_fields[] = {
   "session name:    ",
   "session path:    ",
 };
+#define CREATE_FIELDS (sizeof(create_fields)/sizeof(create_fields[0]))
+
 static char *tmux_sessions[MAX_SESSIONS][INFO_FIELDS];
 static int sess_count = 0;
-static Cursor curs;
 static char buf[1024]; //general purpose buffer
 static const int bufsz = 1024;
 static int starty, startx;
@@ -145,10 +143,16 @@ main (int argc, char * argv[]){
 /* mouse */
       case KEY_MOUSE:
         if(getmouse(&ev) == OK){
-          if(ev.bstate == BUTTON1_PRESSED | ev.bstate == BUTTON1_CLICKED){
-            if(wmouse_trafo(active_win, &ev.y , &ev.x, true)){
+          if(ev.bstate == BUTTON1_PRESSED || ev.bstate == BUTTON1_CLICKED){
+            int y = ev.y;
+            int x = ev.x;
+            if(wmouse_trafo(tmux_sessions_win, &ev.y , &ev.x, false)){
+              active_win = tmux_sessions_win;
               sel_sess_idx = ev.y - 1;
-              //TODO FIX
+            }else{
+              if(wmouse_trafo(creation_win, &y, &x, false)){
+              active_win = creation_win;
+              }
             }
           }   
         break;

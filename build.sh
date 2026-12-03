@@ -4,7 +4,7 @@ OF="mgr"
 CC="gcc"
 SRC="./"
 SRC_FILES="${SRC}mgr.c"
-DBG_FLAGS="-g --fsanitize=address"
+DBG_FLAGS="-g -fsanitize=address"
 INC="-lncurses"
 if [ "$1" == "--DEBUG" ]; then
   $CC $DBG_FLAGS $SRC_FILES $INC -o $OF
