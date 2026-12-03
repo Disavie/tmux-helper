@@ -17,7 +17,6 @@ typedef struct{
   int col;
 }Cursor;
 
-#define INFO_FIELDS 6 
 typedef enum{
   __NAME = 0, //<Dont use this, its for the formatted active-indicated name
   NAME,
@@ -25,14 +24,23 @@ typedef enum{
   PATH,
   TCREAT,
   TACTIVE
-}INFO;
-static const char *info_names[INFO_FIELDS] = {
+}reported_info_idx;
+static const char *info_names[] = {
   NULL,
   "session name:    ",
   "active windows:  ",
   "session path:    ",
   "created on:      ",
   "last active:     "
+};
+#define INFO_FIELDS (sizeof(info_names)/sizeof(info_names[0]))
+typedef enum{
+  SESSION_NAME,
+  STARTING_PATH,
+}creation_info_idx;
+static const char *create_fields[] = {
+  "session name:    ",
+  "session path:    ",
 };
 static char *tmux_sessions[MAX_SESSIONS][INFO_FIELDS];
 static int sess_count = 0;
