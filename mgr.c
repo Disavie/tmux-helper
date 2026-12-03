@@ -110,7 +110,7 @@ main (int argc, char * argv[]){
 
   active_win = tmux_sessions_win;
   int (*update_selection_window)(WINDOW *, int sel_idx) = update_sessions_win;
-  int delta_idx;
+  int delta_idx = 0;
 
   for(;;){
     
