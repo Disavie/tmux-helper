@@ -1,16 +1,20 @@
 #include <ncurses.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <sys/types.h>
 #include <time.h>
 #include <unistd.h>
 #include <sys/wait.h>
 #include <string.h>
 
+#define DELIMITER "^" //going to use this as a delimiter to tokenize the response
 #define PIPE_READ 0
 #define PIPE_WRITE 1
 #define MAX_SESSIONS 64
 #define CTRL_C 0x3
 #define CTRL_D 0x4
+#define CTRL_N 0x0E
+#define CTRL_P 0x10
 
 
 typedef enum{
@@ -36,7 +40,9 @@ typedef enum{
   STARTING_PATH,
 
   AUTOSAVE_BUTTON,
+  ATTACH_ON_CREATE_BUTTON,
   CREATE_GIT_BUTTON,
+  CREATE_PARENT_DIRS_BUTTON,
   INCLUDE_BUILD_SCRIPTS_BUTTON,
 
   CREATE_BUTTON,
@@ -49,10 +55,12 @@ static char *create_fields[][2] = {
   //Printed                                 //Current value
   {"session name:    ",                      new_name},
   {"session path:    ",                      new_path},
-  {"[ ] autosave session on detach? (TODO)", " "},
-  {"[ ] start a git repo?",                  " "},
-  {"[ ] include build scripts? (TODO)",      " "},
-  {"[LETS GO]",                              " "},
+  {"[ ] autosave session on detach? (TODO)",  " "},
+  {"[ ] attach on creation? (TODO)",          "x"},
+  {"[ ] start a git repo?",                   "x"},
+  {"[ ] create parent directories if needed?","x"},
+  {"[ ] include build scripts? (TODO)",       " "},
+  {"[LETS GO]",                               " "},
 };
 #define CREATE_FIELDS ((int)(sizeof(create_fields)/sizeof(create_fields[0])))
 
@@ -82,6 +90,7 @@ static void switch_to_session(void *sel);
 static void new_tmux_session();
 static inline int min(const int a, const int b){return a < b ? a : b;};
 static inline int is_active(WINDOW *w){ return w == WindowHandles[active_win].win;}
+static inline int is_selected(int field_idx){return strcmp(create_fields[field_idx][1], "x") == 0;}
 static void dim_if_inactive(WINDOW * win, WINDOW *applicant);
 static void get_tmux_sessions();
 static void get_tmux_sessions2();
@@ -169,19 +178,20 @@ main (int argc, char * argv[]){
       case 'q':
         if(WindowHandles[active_win].win == WindowHandles[SESSIONS_WIN].win)
           goto exit_loop;
-        break;
-      case '\t':
-        active_win = (active_win+1) % NO_WINS;
-        break;
-        break;
-      case 'h':
-        break;
       case 'l':
         break;
+      case '\t':
+      case CTRL_N:
+          delta_idx++;
+          break;
       case 'j':
         if(WindowHandles[active_win].win == WindowHandles[SESSIONS_WIN].win)
           delta_idx++;
         break;
+
+      case CTRL_P:
+          delta_idx--;
+          break;
       case 'k':
         if(WindowHandles[active_win].win == WindowHandles[SESSIONS_WIN].win)
           delta_idx--;
@@ -315,6 +325,7 @@ update_inf_win(WINDOW *win, int sel_idx){
 int
 update_sessions_win(WINDOW *win, int sel_idx){
   dim_if_inactive(win, NULL);
+  werase(win);
   static int cur_sel = 0;
   cur_sel += sel_idx;
   if(cur_sel > sess_count - 1) cur_sel = 0;
@@ -331,7 +342,7 @@ update_sessions_win(WINDOW *win, int sel_idx){
 
   for(int i = 0; i < sess_count; i++){
     if(cur_sel == i) wattron(win, A_REVERSE);
-    mvwprintw(win,i+1,1,"%s", tmux_sessions[i][0]);
+    mvwprintw(win,i+1,1,"%d. %s", i+1, tmux_sessions[i][0]);
     if(cur_sel == i) wattroff(win, A_REVERSE);
   }
   wrefresh(win);
@@ -344,6 +355,8 @@ update_creation_values(void * val, int sel_idx){
     case AUTOSAVE_BUTTON:
     case CREATE_GIT_BUTTON:
     case INCLUDE_BUILD_SCRIPTS_BUTTON:
+    case CREATE_PARENT_DIRS_BUTTON:
+    case ATTACH_ON_CREATE_BUTTON:
       if(*(char *)val == ' '){
         create_fields[sel_idx][1] = strcmp(create_fields[sel_idx][1], " ") == 0  ? "x" : " " ;
       }
@@ -364,42 +377,67 @@ update_creation_values(void * val, int sel_idx){
                              field[strlen(create_fields[sel_idx][1]) - 1] = '\0';
                              break;
                             default:
-                             field[strlen(create_fields[sel_idx][1])] = *(char *)val;
+                             if(c < 127 && c > 31 && c != DELIMITER[0]) //In range of "% thru ~", excluding DELIMITER which for now is ^
+                               field[strlen(create_fields[sel_idx][1])] = *(char *)val;
 
                          }
                        }
                        break;
     case CREATE_BUTTON:
-                       new_tmux_session();
+                       if(*(int *)val == '\n')
+                         new_tmux_session();
   }
   return 0;
 }
 
 void
 new_tmux_session(){
-  const char *path = create_fields[STARTING_PATH][1];
-  if(strlen(path) == 0){
-    path = "~";
-  }
-  const char *cmd[] = {"tmux", "new-session",\
+  //All these items of create_fields should be checked prior to this function
+  /*Create from within nested:
+   * 1. new-session -s <name> -c <path> [-d]
+   * 2. if ATTACH_ON_CREATE_BUTTON, call switch_to_session
+   */
+#define  MAX_ARGS  16 // <Surely I won't need more than 16 args for one command bro
+  //command to create a named directory'd session but not attach
+  const char *cmd[MAX_ARGS] = {\
+    "tmux", "new-session",\
       "-s", create_fields[SESSION_NAME][1],\
-      "-c", path,\
-      NULL};
-  execvp(cmd[0], (char **)cmd);
+      "-c", create_fields[SESSION_NAME][1],\
+      "-d",\
+      NULL,\
+  };
+  pid_t pid = fork();
+  if(pid == 0){
+    execvp(cmd[0], (char **)cmd);
+    perror("shit.");
+    exit(EXIT_FAILURE);
+  }
+  int st;
+  wait(&st);
+  if(is_selected(ATTACH_ON_CREATE_BUTTON)){
+    if(tmux_env){
+      switch_to_session(create_fields[SESSION_NAME][1]);
+    }else{
+      attach_to_session(create_fields[SESSION_NAME][1]);
+    }
+  }else{
+    //refresh entries
+    get_tmux_sessions2();
+  }
+#undef MAX_ARGS
 }
-
 
 int
 update_create_win(WINDOW *win, int sel_idx){
   dim_if_inactive(win, NULL);
   werase(win);
   static int cur_sel = 0;
-  static int first_update = 1; //< Used so the first update doesn't have anything in this window selected
+  int ac = is_active(win);
 
 
   cur_sel += sel_idx;
-  if(cur_sel > CREATE_FIELDS - 1) cur_sel = CREATE_FIELDS - 1;
-  if(cur_sel < 0) cur_sel = 0;
+  if(cur_sel > CREATE_FIELDS - 1) cur_sel = 0;
+  if(cur_sel < 0) cur_sel = CREATE_FIELDS - 1;
 
   int my, mx;
   getmaxyx(win, my, mx);
@@ -414,7 +452,7 @@ update_create_win(WINDOW *win, int sel_idx){
 
   int section = 0;
   for(int i = 0; i < CREATE_FIELDS; i++){
-    if(cur_sel == i && !first_update) wattron(win, A_REVERSE);
+    if(cur_sel == i && ac) wattron(win, A_REVERSE);
     //Print the setting display first
     if(i == CREATE_BUTTON)
       mvwprintw(win,my-2,mx/2,"%s", create_fields[i][0]);
@@ -426,6 +464,8 @@ update_create_win(WINDOW *win, int sel_idx){
       case AUTOSAVE_BUTTON:
       case CREATE_GIT_BUTTON:
       case INCLUDE_BUILD_SCRIPTS_BUTTON:
+      case CREATE_PARENT_DIRS_BUTTON:
+      case ATTACH_ON_CREATE_BUTTON:
           mvwprintw(win, i+section+1, 1 + strchr(create_fields[i][0], ' ') - create_fields[i][0], "%s", create_fields[i][1]);
         break;
       case CREATE_BUTTON:
@@ -438,25 +478,22 @@ update_create_win(WINDOW *win, int sel_idx){
                          }
     }
 
-    if(cur_sel == i && !first_update) wattroff(win, A_REVERSE);
+    if(cur_sel == i && ac) wattroff(win, A_REVERSE);
 
     if(i == STARTING_PATH) section++; //Spacer to seperate from user-entry and the 'buttons'
   }
 
   wrefresh(win);
-  first_update = 0;
   return cur_sel;
 }
 
 
 
-#define DELIMITER "^" //going to use this as a delimiter to tokenize the response
 void
 get_tmux_sessions2(){
 
   int fd[2];
   pipe(fd);
-
   pid_t pid = fork();
   if(pid == 0){ //< child
    //First formatting of session_name  is for nice printing in the list, repeat at the end to place into the info 
@@ -474,6 +511,8 @@ get_tmux_sessions2(){
 
   }
   close(fd[PIPE_WRITE]);
+  memset(buf, 0, bufsz*sizeof(char));
+  sess_count = 0;
   int bytes = read(fd[PIPE_READ], buf, sizeof(buf));
   buf[bufsz -1] = 0;
   close(fd[PIPE_READ]);
