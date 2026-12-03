@@ -58,9 +58,9 @@ static inline int min(const int a, const int b){return a < b ? a : b;};
 void get_tmux_sessions();
 void get_tmux_sessions2();
 WINDOW * create_window(int y, int x, int my, int mx);
-void update_sessions_win(WINDOW *win, int sel_idx);
+int update_sessions_win(WINDOW *win, int sel_idx);
+int update_create_win(WINDOW *win, int sel_idx);
 void update_inf_win(WINDOW *win);
-void update_create_win(WINDOW *win, int sel_idx);
 
 static int
 timecmp(const void *s1, const void *s2){
@@ -109,18 +109,18 @@ main (int argc, char * argv[]){
   update_create_win(creation_win, 0);
 
   active_win = tmux_sessions_win;
-  void (*update_selection_window)(WINDOW *, int sel_idx) = update_sessions_win;
-  int sel_idx;
+  int (*update_selection_window)(WINDOW *, int sel_idx) = update_sessions_win;
+  int delta_idx;
 
   for(;;){
     
 
     update_selection_window = (active_win == tmux_sessions_win ? update_sessions_win: update_create_win);
-    update_selection_window(active_win, sel_idx);
+    update_selection_window(active_win, delta_idx);
     update_inf_win(inf_win);
 
     c = getch();
-    sel_idx = 0;
+    delta_idx = 0;
     switch (c){
       case CTRL_C:
         goto exit_loop;
@@ -138,10 +138,10 @@ main (int argc, char * argv[]){
       case 'l':
         break;
       case 'j':
-          sel_idx++;
+          delta_idx++;
         break;
       case 'k':
-          sel_idx--;
+          delta_idx--;
         break;
 /* mouse */
       case KEY_MOUSE:
@@ -162,10 +162,16 @@ main (int argc, char * argv[]){
         }
       case '\r':
       case '\n':
-      case KEY_ENTER:
-        //Last entry is (null), set selection to NULL and we handle later
-        selection = sel_sess_idx != sess_count ? tmux_sessions[sel_sess_idx][NAME] : NULL;
-        goto exit_loop;
+      case KEY_ENTER:{
+                       //Last entry is (null), set selection to NULL and we handle later
+                       int sel_idx = update_selection_window(active_win, 0); // <0 doesnt update the selected idx
+                       if(active_win == tmux_sessions_win){
+                         selection = tmux_sessions[sel_idx][NAME];
+                       }else{
+                         //creation menu selection stuff
+                       }
+                       goto exit_loop;
+                     }
       default:
         break;
     }
@@ -242,7 +248,7 @@ update_inf_win(WINDOW *win){
     }
     wrefresh(win);
 }
-void
+int
 update_sessions_win(WINDOW *win, int sel_idx){
   static int cur_sel = 0;
   cur_sel += sel_idx;
@@ -253,8 +259,8 @@ update_sessions_win(WINDOW *win, int sel_idx){
   mvwprintw(win, 0, (getmaxx(win) - strlen(title))/2, "%s", title);
   wattroff(win, A_BOLD);
 
-  if(sel_idx > sess_count - 1) sel_idx = sess_count - 1;
-  if(sel_idx < 0) sel_idx = 0;
+  if(cur_sel > sess_count - 1) cur_sel = sess_count - 1;
+  if(cur_sel < 0) cur_sel = 0;
 
   for(int i = 0; i < sess_count; i++){
     if(cur_sel == i) wattron(win, A_REVERSE);
@@ -262,18 +268,17 @@ update_sessions_win(WINDOW *win, int sel_idx){
     if(cur_sel == i) wattroff(win, A_REVERSE);
   }
   wrefresh(win);
+  return cur_sel;
 }
 
-void
+int
 update_create_win(WINDOW *win, int sel_idx){
 
   static int cur_sel = 0;
   cur_sel += sel_idx;
 
-  int isactive = (active_win == win);
-
-  if(sel_idx > CREATE_FIELDS - 1) sel_idx = CREATE_FIELDS - 1;
-  if(sel_idx < 0) sel_idx = 0;
+  if(cur_sel > CREATE_FIELDS - 1) cur_sel = CREATE_FIELDS - 1;
+  if(cur_sel < 0) cur_sel = 0;
 
   box(win, 0, 0);
   wattron(win, A_BOLD);
@@ -282,14 +287,15 @@ update_create_win(WINDOW *win, int sel_idx){
   wattroff(win, A_BOLD);
 
   for(int i = 0; i < CREATE_FIELDS; i++){
-    if(cur_sel == i && isactive) wattron(win, A_REVERSE);
+    if(cur_sel == i) wattron(win, A_REVERSE);
     mvwprintw(win,i+1,1,"%s", create_fields[i]);
-    if(cur_sel == i && isactive) wattroff(win, A_REVERSE);
+    if(cur_sel == i) wattroff(win, A_REVERSE);
   }
 
   mvwprintw(win, getmaxy(win)/2, getmaxx(win)/2, "$$$$$$$$$$$$$$$$");
 
   wrefresh(win);
+  return cur_sel;
 }
 
 
