@@ -16,11 +16,12 @@ typedef struct{
   int col;
 }Cursor;
 
-
-static const char *tmux_sessions[MAX_SESSIONS];
+#define INFO_FIELDS 6
+static const char *tmux_sessions[MAX_SESSIONS][INFO_FIELDS];
 static int sess_count = 0;
 static Cursor curs;
-static char buf[512];
+static char buf[1024]; //general purpose buffer
+static const int bufsz = 1024;
 static int starty, startx;
 static int tmux_env;
 void (*go)(void *);
@@ -31,8 +32,10 @@ void attach_to_session(void *sel);
 void switch_to_session(void *sel);
 static inline int min(const int a, const int b){return a < b ? a : b;};
 void get_tmux_sessions();
+void get_tmux_sessions2();
 WINDOW * create_window(int y, int x, int my, int mx);
 void print_selection_win(WINDOW *win);
+void update_inf_win(WINDOW *win);
 
 int
 main (int argc, char * argv[]){
@@ -49,7 +52,7 @@ main (int argc, char * argv[]){
 //  start_color();
   mousemask(ALL_MOUSE_EVENTS & ~REPORT_MOUSE_POSITION,NULL);
 
-  get_tmux_sessions();
+  get_tmux_sessions2();
   getbegyx(stdscr, starty, startx);
 
 
@@ -59,7 +62,8 @@ main (int argc, char * argv[]){
   refresh();
   MEVENT ev;
   const char *selection;
-  WINDOW *tmux_sessions_win = create_window(starty, startx, min(LINES,sess_count + 2), COLS); 
+  WINDOW *tmux_sessions_win = create_window(starty, startx, LINES/2, COLS/2); 
+  WINDOW *inf_win = create_window(starty, startx + COLS/2, LINES/2, COLS/2); 
 
   int tmy, tmx, sy, sx;
   getmaxyx(tmux_sessions_win, tmy, tmx);
@@ -71,9 +75,10 @@ main (int argc, char * argv[]){
 
   WINDOW *active_win = tmux_sessions_win;
   for(;;){
-    if(active_win == tmux_sessions_win)
+    if(active_win == tmux_sessions_win){
       print_selection_win(active_win);
-    else{
+      update_inf_win(inf_win);
+    }else{
       ;
     }
     c = getch();
@@ -110,7 +115,7 @@ main (int argc, char * argv[]){
       case '\n':
       case KEY_ENTER:
         //Last entry is (null), set selection to NULL and we handle later
-        selection = sel_sess_idx != sess_count-1 ? tmux_sessions[sel_sess_idx] : NULL;
+        selection = sel_sess_idx != sess_count-1 ? tmux_sessions[sel_sess_idx][INFO_FIELDS-1] : NULL;
         goto exit_loop;
       default:
         break;
@@ -152,7 +157,7 @@ attach_to_session(void *sel){
   const char *cmd[] = {"tmux", "attach", "-t", sel, NULL};
   execvp(cmd[0], (char **)cmd);
 }
-
+#define DELIMITER "^" //going to use this as a delimiter to tokenize the response
 void
 get_tmux_sessions(){
 
@@ -161,7 +166,15 @@ get_tmux_sessions(){
 
   pid_t pid = fork();
   if(pid == 0){ //< child
-    const char *cmd[] = {"tmux", "list-sessions", NULL};
+   //First formatting of session_name  is for nice printing in the list, repeat at the end to place into the info 
+  const char *format = "#{?session_attached,[attached]: ,}#{session_name}"DELIMITER\
+                       "#{session_windows}"DELIMITER\
+                       "#{session_path}"DELIMITER\
+                       "#{t:session_created}"DELIMITER\
+                       "#{t:session_activity}"DELIMITER\
+                       "#{session_name}";
+
+    const char *cmd[] = {"tmux", "list-sessions", "-F", format, NULL};
     close(fd[PIPE_READ]);
     dup2(fd[PIPE_WRITE], STDOUT_FILENO);
     execvp(cmd[0], (char **)cmd);
@@ -169,15 +182,21 @@ get_tmux_sessions(){
   }
   close(fd[PIPE_WRITE]);
   int bytes = read(fd[PIPE_READ], buf, sizeof(buf));
-  buf[512 -1] = 0;
+  buf[bufsz -1] = 0;
   close(fd[PIPE_READ]);
-  char * s = strtok(buf, "\n");
+  char * line = strtok(buf, "\n"); //Current line
   waitpid(pid, NULL, 0);
 
   for(int i = 0; i < MAX_SESSIONS; i++){
-    tmux_sessions[sess_count++] = s;
-    if(s == NULL) break;
-    s = strtok(NULL, "\n");
+    char *tok = strtok(line, DELIMITER);
+    for(int j = 0; j < INFO_FIELDS; j++){
+      tmux_sessions[sess_count][j] = tok;
+      tok = strtok(line, DELIMITER);
+      if(tok == NULL) break;
+    }
+    if(line == NULL) break;
+    line = strtok(NULL, "\n");
+    sess_count++;
   }
 }
 
@@ -201,8 +220,59 @@ print_selection_win(WINDOW *win){
 
     for(int i = 0; i < sess_count; i++){
       if(sel_sess_idx == i) wattron(win, A_REVERSE);
-      mvwprintw(win,i+1,1,"%s", tmux_sessions[i]);
+        mvwprintw(win,i+1,1,"%s", tmux_sessions[i][INFO_FIELDS-1]);
       if(sel_sess_idx == i) wattroff(win, A_REVERSE);
     }
     wrefresh(win);
+}
+
+
+void
+update_inf_win(WINDOW *win){
+
+}
+
+
+
+void
+get_tmux_sessions2(){
+
+  int fd[2];
+  pipe(fd);
+
+  pid_t pid = fork();
+  if(pid == 0){ //< child
+   //First formatting of session_name  is for nice printing in the list, repeat at the end to place into the info 
+  const char *format = "#{?session_attached,[attached]: ,}#{session_name}"DELIMITER\
+                       "#{session_windows}"DELIMITER\
+                       "#{session_path}"DELIMITER\
+                       "#{t:session_created}"DELIMITER\
+                       "#{t:session_activity}"DELIMITER\
+                       "#{session_name}";
+
+    const char *cmd[] = {"tmux", "list-sessions", "-F", format, NULL};
+    close(fd[PIPE_READ]);
+    dup2(fd[PIPE_WRITE], STDOUT_FILENO);
+    execvp(cmd[0], (char **)cmd);
+
+  }
+  close(fd[PIPE_WRITE]);
+  int bytes = read(fd[PIPE_READ], buf, sizeof(buf));
+  buf[bufsz -1] = 0;
+  close(fd[PIPE_READ]);
+  char *lineb;
+  char *tokb;
+  char * line = strtok_r(buf, "\n", &lineb); //Current line
+  waitpid(pid, NULL, 0);
+
+  for(int i = 0; i < MAX_SESSIONS; i++){
+    char *tok = strtok_r(line, DELIMITER, &tokb);
+    for(int j = 0; j < INFO_FIELDS; j++){
+      tmux_sessions[sess_count][j] = tok;
+      tok = strtok_r(NULL, DELIMITER, &tokb);
+    }
+    if(line == NULL) break;
+    line = strtok_r(NULL, "\n", &lineb);
+    sess_count++;
+  }
 }
