@@ -200,23 +200,17 @@ main (int argc, char * argv[]){
       case KEY_MOUSE:
         if(getmouse(&ev) == OK){
           if(ev.bstate == BUTTON1_PRESSED || ev.bstate == BUTTON1_CLICKED){
-            //TO DO Fix this!
-            /*
             int y = ev.y;
             int x = ev.x;
             int target = y - 1; //top border
 
             if(wmouse_trafo(WindowHandles[SESSIONS_WIN].win, &ev.y , &ev.x, false)){
-              WindowHandles[active_win].win = WindowHandles[SESSIONS_WIN].win;
-              update_selection_window = update_sessions_win;
-
+                active_win = SESSIONS_WIN;
             }else if(wmouse_trafo(WindowHandles[CREATION_WIN].win, &y, &x, false)){
-                WindowHandles[active_win].win = WindowHandles[CREATION_WIN].win;
-                update_selection_window = update_create_win;
+                active_win =CREATION_WIN;
 
             }
-            delta_idx = target - update_selection_window(WindowHandles[active_win].win,0);
-            */
+            delta_idx = target - WindowHandles[active_win].updater(WindowHandles[active_win].win,0);
           }   
         break;
         }
