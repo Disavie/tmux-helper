@@ -17,7 +17,14 @@ typedef struct{
   int col;
 }Cursor;
 
-#define INFO_FIELDS 6
+#define INFO_FIELDS 6 
+static const char *info_names[INFO_FIELDS] = {
+  "session name:    ",
+  "active windows:  ",
+  "session path:    ",
+  "created on:      ",
+  "last active:     "
+};
 static const char *tmux_sessions[MAX_SESSIONS][INFO_FIELDS];
 static int sess_count = 0;
 static Cursor curs;
@@ -194,23 +201,7 @@ update_inf_win(WINDOW *win){
     if(sel == NULL) return;
     for(int i = 1; i < INFO_FIELDS; i++){
       wattron(win, A_BOLD);
-      switch(i){
-        case 1:
-          mvwprintw(win,i,1,"session name:    ");
-          break;
-        case 2:
-          mvwprintw(win,i,1,"active windows:  ");
-          break;
-        case 3:
-          mvwprintw(win,i,1,"session path:    ");
-          break;
-        case 4:
-          mvwprintw(win,i,1,"created on:      ");
-          break;
-        case 5:
-          mvwprintw(win,i,1,"last active:     ");
-          break;
-      }
+      mvwprintw(win,i,1,"%s", info_names[i-1]);
       wattroff(win, A_BOLD);
       wprintw(win,"%s", sel[i] == NULL ? "" : sel[i]);
     }
@@ -229,7 +220,7 @@ get_tmux_sessions2(){
   pid_t pid = fork();
   if(pid == 0){ //< child
    //First formatting of session_name  is for nice printing in the list, repeat at the end to place into the info 
-  const char *format = "#{?session_attached,[attached]: ,}#{session_name}"DELIMITER\
+  const char *format = "#{?session_attached,*,}#{session_name}"DELIMITER\
                         "#{session_name}"DELIMITER\
                        "#{session_windows}"DELIMITER\
                        "#{session_path}"DELIMITER\
