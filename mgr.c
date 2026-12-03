@@ -66,17 +66,18 @@ static int sel_sess_idx = 0;
 WINDOW *active_win;
 WINDOW *tmux_sessions_win;
 
-void detach_session(void *a);
-void attach_to_session(void *sel);
-void switch_to_session(void *sel);
+static void detach_session(void *a);
+static void attach_to_session(void *sel);
+static void switch_to_session(void *sel);
+static void new_tmux_session();
 static inline int min(const int a, const int b){return a < b ? a : b;};
-void get_tmux_sessions();
-void get_tmux_sessions2();
-WINDOW * create_window(int y, int x, int my, int mx);
-int update_sessions_win(WINDOW *win, int sel_idx);
-int update_create_win(WINDOW *win, int sel_idx);
-void update_inf_win(WINDOW *win);
-int update_creation_values(void * val, int sel_idx);
+static void get_tmux_sessions();
+static void get_tmux_sessions2();
+static WINDOW * create_window(int y, int x, int my, int mx);
+static int update_sessions_win(WINDOW *win, int sel_idx);
+static int update_create_win(WINDOW *win, int sel_idx);
+static void update_inf_win(WINDOW *win);
+static int update_creation_values(void * val, int sel_idx);
 
 static int
 timecmp(const void *s1, const void *s2){
@@ -311,8 +312,6 @@ update_creation_values(void * val, int sel_idx){
         create_fields[sel_idx][1] = strcmp(create_fields[sel_idx][1], " ") == 0  ? "x" : " " ;
       }
       break;
-    case CREATE_BUTTON:
-      break;
     case SESSION_NAME:
     case STARTING_PATH:{
                          //TO DO make sure this doesnt go longer than MAXLEN_NAME or MAXLEN_PATH
@@ -332,8 +331,20 @@ update_creation_values(void * val, int sel_idx){
 
                          }
                        }
+                       break;
+    case CREATE_BUTTON:
+                       new_tmux_session();
   }
   return 0;
+}
+
+void
+new_tmux_session(){
+  const char *cmd[] = {"tmux", "new-session",\
+      "-t", create_fields[SESSION_NAME][1],\
+      "-c", create_fields[STARTING_PATH][1],\
+      NULL};
+  execvp(cmd[0], (char **)cmd);
 }
 
 int
