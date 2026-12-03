@@ -159,9 +159,11 @@ main (int argc, char * argv[]){
       case 'l':
         break;
       case 'j':
+        if(active_win == tmux_sessions_win)
           delta_idx++;
         break;
       case 'k':
+        if(active_win == tmux_sessions_win)
           delta_idx--;
         break;
 /* mouse */
@@ -170,14 +172,18 @@ main (int argc, char * argv[]){
           if(ev.bstate == BUTTON1_PRESSED || ev.bstate == BUTTON1_CLICKED){
             int y = ev.y;
             int x = ev.x;
+            int target = y - 1; //top border
+
             if(wmouse_trafo(tmux_sessions_win, &ev.y , &ev.x, false)){
               active_win = tmux_sessions_win;
-              sel_sess_idx = ev.y - 1;
-            }else{
-              if(wmouse_trafo(creation_win, &y, &x, false)){
-              active_win = creation_win;
-              }
+              update_selection_window = update_sessions_win;
+
+            }else if(wmouse_trafo(creation_win, &y, &x, false)){
+                active_win = creation_win;
+                update_selection_window = update_create_win;
+
             }
+            delta_idx = target - update_selection_window(active_win,0);
           }   
         break;
         }
@@ -310,10 +316,21 @@ update_creation_values(void * val, int sel_idx){
     case SESSION_NAME:
     case STARTING_PATH:{
                          //TO DO make sure this doesnt go longer than MAXLEN_NAME or MAXLEN_PATH
-                         char c = *(char *)val;
-                         if(c == '\n') return 0;
+                         //Extract below into own function
                          char *field = create_fields[sel_idx][1];
-                         field[strlen(create_fields[sel_idx][1])] = *(char *)val;
+                         int c = *(int *)val;
+                         switch(c){
+                           case '\t':
+                           case '\n':
+                           case KEY_MOUSE:
+                             return 0;
+                           case KEY_BACKSPACE:
+                             field[strlen(create_fields[sel_idx][1]) - 1] = '\0';
+                             break;
+                            default:
+                             field[strlen(create_fields[sel_idx][1])] = *(char *)val;
+
+                         }
                        }
   }
   return 0;
