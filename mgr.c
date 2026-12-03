@@ -140,10 +140,7 @@ void
 switch_to_session(void *sel){
   if(sel == NULL)
     return;
-  char *selected = (char *)sel;
-  //Selection is a full description, only pass up until the first ':' and let tmux fuzzy figure it out from there
-  selected[strchr(selected,':') - selected] = 0;
-  const char *cmd[] = {"tmux", "switch-client", "-t", sel, NULL};
+  const char *cmd[] = {"tmux", "switch-client", "-t", (char *)sel, NULL};
   execvp(cmd[0], (char **)cmd);
 }
 
@@ -151,53 +148,8 @@ void
 attach_to_session(void *sel){
   if(sel == NULL)
     return;
-  //Selection is a full description, only pass up until the first ':' and let tmux fuzzy figure it out from there
-  char *selected = (char *)sel;
-  selected[strchr(selected,':') - selected] = 0;
-  const char *cmd[] = {"tmux", "attach", "-t", sel, NULL};
+  const char *cmd[] = {"tmux", "attach", "-t", (char *)sel, NULL};
   execvp(cmd[0], (char **)cmd);
-}
-#define DELIMITER "^" //going to use this as a delimiter to tokenize the response
-void
-get_tmux_sessions(){
-
-  int fd[2];
-  pipe(fd);
-
-  pid_t pid = fork();
-  if(pid == 0){ //< child
-   //First formatting of session_name  is for nice printing in the list, repeat at the end to place into the info 
-  const char *format = "#{?session_attached,[attached]: ,}#{session_name}"DELIMITER\
-                       "#{session_windows}"DELIMITER\
-                       "#{session_path}"DELIMITER\
-                       "#{t:session_created}"DELIMITER\
-                       "#{t:session_activity}"DELIMITER\
-                       "#{session_name}";
-
-    const char *cmd[] = {"tmux", "list-sessions", "-F", format, NULL};
-    close(fd[PIPE_READ]);
-    dup2(fd[PIPE_WRITE], STDOUT_FILENO);
-    execvp(cmd[0], (char **)cmd);
-
-  }
-  close(fd[PIPE_WRITE]);
-  int bytes = read(fd[PIPE_READ], buf, sizeof(buf));
-  buf[bufsz -1] = 0;
-  close(fd[PIPE_READ]);
-  char * line = strtok(buf, "\n"); //Current line
-  waitpid(pid, NULL, 0);
-
-  for(int i = 0; i < MAX_SESSIONS; i++){
-    char *tok = strtok(line, DELIMITER);
-    for(int j = 0; j < INFO_FIELDS; j++){
-      tmux_sessions[sess_count][j] = tok;
-      tok = strtok(line, DELIMITER);
-      if(tok == NULL) break;
-    }
-    if(line == NULL) break;
-    line = strtok(NULL, "\n");
-    sess_count++;
-  }
 }
 
 WINDOW*
@@ -234,6 +186,7 @@ update_inf_win(WINDOW *win){
 
 
 
+#define DELIMITER "^" //going to use this as a delimiter to tokenize the response
 void
 get_tmux_sessions2(){
 
@@ -271,8 +224,8 @@ get_tmux_sessions2(){
       tmux_sessions[sess_count][j] = tok;
       tok = strtok_r(NULL, DELIMITER, &tokb);
     }
+    sess_count++;
     if(line == NULL) break;
     line = strtok_r(NULL, "\n", &lineb);
-    sess_count++;
   }
 }

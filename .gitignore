@@ -1,1 +1,4 @@
 mgr
+*.o
+*.out
+*test*
