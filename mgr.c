@@ -81,7 +81,8 @@ static void attach_to_session(void *sel);
 static void switch_to_session(void *sel);
 static void new_tmux_session();
 static inline int min(const int a, const int b){return a < b ? a : b;};
-static inline void dim_if_inactive(WINDOW * win){ if(win == WindowHandles[active_win].win) wattroff(win, A_DIM); else wattron(win, A_DIM); }
+static inline int is_active(WINDOW *w){ return w == WindowHandles[active_win].win;}
+static void dim_if_inactive(WINDOW * win, WINDOW *applicant);
 static void get_tmux_sessions();
 static void get_tmux_sessions2();
 static WINDOW * create_window(int y, int x, int my, int mx);
@@ -268,10 +269,18 @@ create_window(int y, int x, int my, int mx){
   return win;
 }
 
+void
+dim_if_inactive(WINDOW * win, WINDOW *applicant) {
+  if (applicant == NULL) applicant = win;
+   if(win == WindowHandles[active_win].win)
+     wattroff(applicant, A_DIM);
+   else
+     wattron(applicant, A_DIM); 
+ }
 int
 update_inf_win(WINDOW *win, int sel_idx){
 
-  dim_if_inactive(WindowHandles[SESSIONS_WIN].win);
+  dim_if_inactive(WindowHandles[SESSIONS_WIN].win,win);
   werase(win);
   box(win, 0, 0);
   wattron(win, A_BOLD);
@@ -304,7 +313,7 @@ update_inf_win(WINDOW *win, int sel_idx){
 }
 int
 update_sessions_win(WINDOW *win, int sel_idx){
-  dim_if_inactive(win);
+  dim_if_inactive(win, NULL);
   static int cur_sel = 0;
   cur_sel += sel_idx;
   if(cur_sel > sess_count - 1) cur_sel = 0;
@@ -377,7 +386,7 @@ new_tmux_session(){
 
 int
 update_create_win(WINDOW *win, int sel_idx){
-  dim_if_inactive(win);
+  dim_if_inactive(win, NULL);
   werase(win);
   static int cur_sel = 0;
   static int first_update = 1; //< Used so the first update doesn't have anything in this window selected
