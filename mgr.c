@@ -47,7 +47,6 @@ static char buf[1024]; //general purpose buffer
 static const int bufsz = 1024;
 static int starty, startx;
 static int tmux_env;
-void (*go)(void *);
 static int sel_sess_idx = 0;
 WINDOW *active_win;
 WINDOW *tmux_sessions_win;
@@ -59,9 +58,9 @@ static inline int min(const int a, const int b){return a < b ? a : b;};
 void get_tmux_sessions();
 void get_tmux_sessions2();
 WINDOW * create_window(int y, int x, int my, int mx);
-void update_selection_win(WINDOW *win);
+void update_sessions_win(WINDOW *win, int sel_idx);
 void update_inf_win(WINDOW *win);
-void update_create_win(WINDOW *win);
+void update_create_win(WINDOW *win, int sel_idx);
 
 static int
 timecmp(const void *s1, const void *s2){
@@ -76,6 +75,7 @@ int
 main (int argc, char * argv[]){
   //Are we in tmux already?
   tmux_env = getenv("TMUX") != NULL ? 1 : 0; 
+  void (*go)(void *);
   if(tmux_env) go = switch_to_session;
   else go = attach_to_session;
 
@@ -92,7 +92,6 @@ main (int argc, char * argv[]){
   qsort(&tmux_sessions, sess_count, INFO_FIELDS * sizeof(char **), timecmp); //<Sort by recent activity
   getbegyx(stdscr, starty, startx);
 
-
   printw("q to exit");
   move(0,0);
   static int c;
@@ -107,15 +106,21 @@ main (int argc, char * argv[]){
   getbegyx(tmux_sessions_win, sy, sx);
 
   WINDOW *creation_win = create_window(starty, startx + COLS/2, LINES, COLS/2); 
+  update_create_win(creation_win, 0);
 
   active_win = tmux_sessions_win;
-  for(;;){
+  void (*update_selection_window)(WINDOW *, int sel_idx) = update_sessions_win;
+  int sel_idx;
 
-    update_selection_win(tmux_sessions_win);
-    update_create_win(creation_win);
+  for(;;){
+    
+
+    update_selection_window = (active_win == tmux_sessions_win ? update_sessions_win: update_create_win);
+    update_selection_window(active_win, sel_idx);
     update_inf_win(inf_win);
 
     c = getch();
+    sel_idx = 0;
     switch (c){
       case CTRL_C:
         goto exit_loop;
@@ -133,12 +138,10 @@ main (int argc, char * argv[]){
       case 'l':
         break;
       case 'j':
-        if(active_win == tmux_sessions_win)
-          sel_sess_idx++;
+          sel_idx++;
         break;
       case 'k':
-        if(active_win == tmux_sessions_win)
-          sel_sess_idx--;
+          sel_idx--;
         break;
 /* mouse */
       case KEY_MOUSE:
@@ -205,35 +208,9 @@ create_window(int y, int x, int my, int mx){
   wrefresh(win);
   return win;
 }
-void
-update_selection_win(WINDOW *win){
-  if(win == active_win)
-    wattroff(win, A_DIM);
-  else
-    wattron(win, A_DIM);
-  box(win, 0, 0);
-  wattron(win, A_BOLD);
-  char *title="Active tmux Sessions";
-  mvwprintw(win, 0, (getmaxx(win) - strlen(title))/2, "%s", title);
-  wattroff(win, A_BOLD);
-
-  if(sel_sess_idx > sess_count - 1) sel_sess_idx = sess_count - 1;
-  if(sel_sess_idx < 0) sel_sess_idx = 0;
-
-  for(int i = 0; i < sess_count; i++){
-    if(sel_sess_idx == i) wattron(win, A_REVERSE);
-    mvwprintw(win,i+1,1,"%s", tmux_sessions[i][0]);
-    if(sel_sess_idx == i) wattroff(win, A_REVERSE);
-  }
-  wrefresh(win);
-}
 
 void
 update_inf_win(WINDOW *win){
-  if(active_win == tmux_sessions_win)
-    wattroff(win, A_DIM);
-  else
-    wattron(win, A_DIM);
 
     werase(win);
 
@@ -266,11 +243,37 @@ update_inf_win(WINDOW *win){
     wrefresh(win);
 }
 void
-update_create_win(WINDOW *win){
-  if(win == active_win)
-    wattroff(win, A_DIM);
-  else
-    wattron(win, A_DIM);
+update_sessions_win(WINDOW *win, int sel_idx){
+  static int cur_sel = 0;
+  cur_sel += sel_idx;
+
+  box(win, 0, 0);
+  wattron(win, A_BOLD);
+  char *title="Active tmux Sessions";
+  mvwprintw(win, 0, (getmaxx(win) - strlen(title))/2, "%s", title);
+  wattroff(win, A_BOLD);
+
+  if(sel_idx > sess_count - 1) sel_idx = sess_count - 1;
+  if(sel_idx < 0) sel_idx = 0;
+
+  for(int i = 0; i < sess_count; i++){
+    if(cur_sel == i) wattron(win, A_REVERSE);
+    mvwprintw(win,i+1,1,"%s", tmux_sessions[i][0]);
+    if(cur_sel == i) wattroff(win, A_REVERSE);
+  }
+  wrefresh(win);
+}
+
+void
+update_create_win(WINDOW *win, int sel_idx){
+
+  static int cur_sel = 0;
+  cur_sel += sel_idx;
+
+  int isactive = (active_win == win);
+
+  if(sel_idx > CREATE_FIELDS - 1) sel_idx = CREATE_FIELDS - 1;
+  if(sel_idx < 0) sel_idx = 0;
 
   box(win, 0, 0);
   wattron(win, A_BOLD);
@@ -278,6 +281,11 @@ update_create_win(WINDOW *win){
   mvwprintw(win, 0, (getmaxx(win) - strlen(title))/2, "%s", title);
   wattroff(win, A_BOLD);
 
+  for(int i = 0; i < CREATE_FIELDS; i++){
+    if(cur_sel == i && isactive) wattron(win, A_REVERSE);
+    mvwprintw(win,i+1,1,"%s", create_fields[i]);
+    if(cur_sel == i && isactive) wattroff(win, A_REVERSE);
+  }
 
   mvwprintw(win, getmaxy(win)/2, getmaxx(win)/2, "$$$$$$$$$$$$$$$$");
 
