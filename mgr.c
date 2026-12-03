@@ -37,7 +37,7 @@ static const char *info_names[] = {
 
 typedef enum{
   SESSION_NAME,
-  STARTING_PATH,
+  SESSION_PATH,
 
   AUTOSAVE_BUTTON,
   ATTACH_ON_CREATE_BUTTON,
@@ -144,7 +144,7 @@ main (int argc, char * argv[]){
   WindowHandles[CREATION_WIN].updater = update_create_win;
   char *pwd = getenv("PWD");
   strncpy(create_fields[SESSION_NAME][1], strrchr(pwd, '/') + 1, MAXLEN_NAME);
-  strncpy(create_fields[STARTING_PATH][1], pwd, MAXLEN_NAME);
+  strncpy(create_fields[SESSION_PATH][1], pwd, MAXLEN_NAME);
 
   int tmy, tmx, sy, sx;
   getmaxyx(WindowHandles[SESSIONS_WIN].win, tmy, tmx);
@@ -226,9 +226,13 @@ main (int argc, char * argv[]){
                        if(WindowHandles[active_win].win == WindowHandles[SESSIONS_WIN].win){
                          selection = tmux_sessions[sel_idx][NAME];
                          goto exit_loop;
-                       }else{
-                         delta_idx++;
-                         //creation menu selection stuff
+                       }else if(is_active(WindowHandles[CREATION_WIN].win)){
+                         if(sel_idx == CREATE_BUTTON){
+                           go = new_tmux_session;
+                           goto exit_loop;
+                         }else{
+                           delta_idx++;
+                         }
                        }
                      }
       default:
@@ -359,7 +363,7 @@ update_creation_values(void * val, int sel_idx){
       }
       break;
     case SESSION_NAME:
-    case STARTING_PATH:{
+    case SESSION_PATH:{
                          //TO DO make sure this doesnt go longer than MAXLEN_NAME or MAXLEN_PATH
                          //Extract below into own function
                          char *field = create_fields[sel_idx][1];
@@ -381,14 +385,13 @@ update_creation_values(void * val, int sel_idx){
                        }
                        break;
     case CREATE_BUTTON:
-                       if(*(int *)val == '\n')
-                         new_tmux_session();
+                       break;
   }
   return 0;
 }
 
 void
-new_tmux_session(){
+new_tmux_session(void * ignored){
   //All these items of create_fields should be checked prior to this function
   /*Create from within nested:
    * 1. new-session -s <name> -c <path> [-d]
@@ -399,7 +402,7 @@ new_tmux_session(){
   const char *cmd[MAX_ARGS] = {\
     "tmux", "new-session",\
       "-s", create_fields[SESSION_NAME][1],\
-      "-c", create_fields[SESSION_NAME][1],\
+      "-c", create_fields[SESSION_PATH][1],\
       "-d",\
       NULL,\
   };
@@ -468,7 +471,7 @@ update_create_win(WINDOW *win, int sel_idx){
       case CREATE_BUTTON:
         break;
       case SESSION_NAME:
-      case STARTING_PATH:{
+      case SESSION_PATH:{
                            const char *field = create_fields[i][1];
                            mvwprintw(win, i+section+1, 1 + strlen(create_fields[i][0]), "%.*s", (int)strlen(field), field);
                            break;
@@ -477,7 +480,7 @@ update_create_win(WINDOW *win, int sel_idx){
 
     if(cur_sel == i && ac) wattroff(win, A_REVERSE);
 
-    if(i == STARTING_PATH) section++; //Spacer to seperate from user-entry and the 'buttons'
+    if(i == SESSION_PATH) section++; //Spacer to seperate from user-entry and the 'buttons'
   }
 
   wrefresh(win);
