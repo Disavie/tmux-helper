@@ -76,7 +76,7 @@ static void get_tmux_sessions2();
 static WINDOW * create_window(int y, int x, int my, int mx);
 static int update_sessions_win(WINDOW *win, int sel_idx);
 static int update_create_win(WINDOW *win, int sel_idx);
-static void update_inf_win(WINDOW *win);
+static void update_inf_win(WINDOW *win, int sel_idx);
 static int update_creation_values(void * val, int sel_idx);
 
 static int
@@ -138,8 +138,8 @@ main (int argc, char * argv[]){
       update_creation_values(&c, update_selection_window(active_win,0));
     }
 
-    update_selection_window(active_win, delta_idx);
-    update_inf_win(inf_win);
+    int z = update_selection_window(active_win, delta_idx);
+    update_inf_win(inf_win, z);
 
     c = getch();
     delta_idx = 0;
@@ -247,7 +247,7 @@ create_window(int y, int x, int my, int mx){
 }
 
 void
-update_inf_win(WINDOW *win){
+update_inf_win(WINDOW *win, int sel_idx){
 
     werase(win);
 
@@ -259,7 +259,7 @@ update_inf_win(WINDOW *win){
 
     int max_len = getmaxx(win) - strlen(info_names[NAME]) - 2; // < added -2 to not overwrite borders
     
-    char **sel = tmux_sessions[sel_sess_idx];
+    char **sel = tmux_sessions[sel_idx];
     if(sel == NULL) return;
     for(int i = 1; i < INFO_FIELDS; i++){
       wattron(win, A_BOLD);
