@@ -97,15 +97,13 @@ main (int argc, char * argv[]){
   MEVENT ev;
   const char *selection;
   WINDOW *tmux_sessions_win = create_window(starty, startx, LINES/2, COLS/2); 
-  WINDOW *inf_win = create_window(starty, startx + COLS/2, LINES/2, COLS/2); 
+  WINDOW *inf_win = create_window(LINES/2, startx, LINES/2 + 1, COLS/2); 
 
   int tmy, tmx, sy, sx;
   getmaxyx(tmux_sessions_win, tmy, tmx);
   getbegyx(tmux_sessions_win, sy, sx);
 
-  int cy = sy + tmy;   // first row below the sessions window
-  int cx = sx;         // align with its left edge
-  WINDOW *creation_win = create_window(cy, cx, LINES-tmy, COLS); 
+  WINDOW *creation_win = create_window(starty, startx + COLS/2, LINES, COLS/2); 
 
   active_win = tmux_sessions_win;
   for(;;){
