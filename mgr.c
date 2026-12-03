@@ -99,6 +99,7 @@ static int update_sessions_win(WINDOW *win, int sel_idx);
 static int update_create_win(WINDOW *win, int sel_idx);
 static int update_inf_win(WINDOW *win, int sel_idx);
 static int update_creation_values(void * val, int sel_idx);
+void cleanup();
 
 static int
 timecmp(const void *s1, const void *s2){
@@ -188,24 +189,23 @@ main (int argc, char * argv[]){
       case 'q':
         if(is_active(WindowHandles[SESSIONS_WIN].win) || WindowHandles[CREATION_WIN].updater(WindowHandles[CREATION_WIN].win,0) > SESSION_PATH)
           goto exit_loop;
-      case 'l':
-        break;
+        else
+          break;
       case '\t':
+        active_win = (active_win + 1) % NO_WINS;
+        break;
+      case 'j':
+        if(WindowHandles[active_win].win != WindowHandles[SESSIONS_WIN].win && WindowHandles[CREATION_WIN].updater(WindowHandles[CREATION_WIN].win,0) <= SESSION_PATH)
+          break;
       case CTRL_N:
           delta_idx++;
-          break;
-      case 'j':
-        if(WindowHandles[active_win].win == WindowHandles[SESSIONS_WIN].win)
-          delta_idx++;
         break;
-
+      case 'k':
+        if(WindowHandles[active_win].win != WindowHandles[SESSIONS_WIN].win && WindowHandles[CREATION_WIN].updater(WindowHandles[CREATION_WIN].win,0) <= SESSION_PATH)
+          break;
       case CTRL_P:
           delta_idx--;
           break;
-      case 'k':
-        if(WindowHandles[active_win].win == WindowHandles[SESSIONS_WIN].win)
-          delta_idx--;
-        break;
 /* mouse */
       case KEY_MOUSE:
         if(getmouse(&ev) == OK){
@@ -216,32 +216,36 @@ main (int argc, char * argv[]){
 
             if(wmouse_trafo(WindowHandles[SESSIONS_WIN].win, &ev.y , &ev.x, false)){
                 active_win = SESSIONS_WIN;
+                delta_idx = target - WindowHandles[active_win].updater(WindowHandles[active_win].win,0);
             }else if(wmouse_trafo(WindowHandles[CREATION_WIN].win, &y, &x, false)){
                 active_win =CREATION_WIN;
-
             }
-            delta_idx = target - WindowHandles[active_win].updater(WindowHandles[active_win].win,0);
           }   
         break;
         }
 
       case '\r':
       case '\n':
-      case KEY_ENTER:{
-                       //Last entry is (null), set selection to NULL and we handle later
-                       int sel_idx = WindowHandles[active_win].updater(WindowHandles[active_win].win, 0); // <0 doesnt update the selected idx
-                       if(WindowHandles[active_win].win == WindowHandles[SESSIONS_WIN].win){
-                         selection = tmux_sessions[sel_idx][NAME];
-                         goto exit_loop;
-                       }else if(is_active(WindowHandles[CREATION_WIN].win)){
-                         if(sel_idx == CREATE_BUTTON){
-                           go = new_tmux_session;
-                           goto exit_loop;
-                         }else{
-                           delta_idx++;
-                         }
-                       }
-                     }
+      case KEY_ENTER:
+        {
+          int sel_idx = WindowHandles[active_win].updater(WindowHandles[active_win].win, 0); 
+          if(WindowHandles[active_win].win == WindowHandles[SESSIONS_WIN].win){
+            selection = tmux_sessions[sel_idx][NAME];
+            goto exit_loop;
+          }else if(is_active(WindowHandles[CREATION_WIN].win)){
+            if(sel_idx == CREATE_BUTTON){
+              new_tmux_session(NULL);
+              if(is_selected(ATTACH_ON_CREATE_BUTTON)){
+                selection = create_fields[SESSION_NAME][1];
+                goto exit_loop;
+              }else{
+                get_tmux_sessions2();
+              }
+            }else{
+              delta_idx++;
+            }
+          }
+        }
       default:
         break;
     }
@@ -249,13 +253,18 @@ main (int argc, char * argv[]){
       update_creation_values(&c, WindowHandles[CREATION_WIN].updater(WindowHandles[CREATION_WIN].win, 0));
   }
 exit_loop:
+  cleanup();
+  //Here we go!
+  go((char *)selection);
+  return EXIT_SUCCESS;
+}
+void
+cleanup(){
   for(int i = 0; i < __NO_WINS; i++){
     delwin(WindowHandles[i].win);
   }
   endwin();
-  //Here we go!
-  go((char *)selection);
-  return EXIT_SUCCESS;
+
 }
 
 void
@@ -403,7 +412,6 @@ new_tmux_session(void * ignored){
   //All these items of create_fields should be checked prior to this function
   /*Create from within nested:
    * 1. new-session -s <name> -c <path> [-d]
-   * 2. if ATTACH_ON_CREATE_BUTTON, call switch_to_session
    */
 #define  MAX_ARGS  16 // <Surely I won't need more than 16 args for one command bro
   //command to create a named directory'd session but not attach
@@ -422,16 +430,6 @@ new_tmux_session(void * ignored){
   }
   int st;
   wait(&st);
-  if(is_selected(ATTACH_ON_CREATE_BUTTON)){
-    if(tmux_env){
-      switch_to_session(create_fields[SESSION_NAME][1]);
-    }else{
-      attach_to_session(create_fields[SESSION_NAME][1]);
-    }
-  }else{
-    //refresh entries
-    get_tmux_sessions2();
-  }
 #undef MAX_ARGS
 }
 
