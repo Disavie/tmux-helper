@@ -41,10 +41,14 @@ typedef enum{
 
   CREATE_BUTTON,
 }creation_info_idx;
-static const char *create_fields[][2] = {
+#define MAXLEN_NAME
+#define MAXLEN_PATH
+static char new_name[MAXLEN_NAME] = {0};
+static char new_path[MAXLEN_PATH] = {0};
+static char *create_fields[][2] = {
   //Printed                                 //Current value
-  {"session name:    ",                      " "},
-  {"session path:    ",                      " "},
+  {"session name:    ",                      new_name},
+  {"session path:    ",                      new_path},
   {"[ ] autosave session on detach? (TODO)", " "},
   {"[ ] start a git repo?",                  " "},
   {"[ ] include build scripts? (TODO)",      " "},
@@ -304,9 +308,13 @@ update_creation_values(void * val, int sel_idx){
     case CREATE_BUTTON:
       break;
     case SESSION_NAME:
-      break;
-    case STARTING_PATH:
-      break;
+    case STARTING_PATH:{
+                         //TO DO make sure this doesnt go longer than MAXLEN_NAME or MAXLEN_PATH
+                         char c = *(char *)val;
+                         if(c == '\n') return 0;
+                         char *field = create_fields[sel_idx][1];
+                         field[strlen(create_fields[sel_idx][1])] = *(char *)val;
+                       }
   }
   return 0;
 }
@@ -347,13 +355,14 @@ update_create_win(WINDOW *win, int sel_idx){
       case CREATE_GIT_BUTTON:
       case INCLUDE_BUILD_SCRIPTS_BUTTON:
           mvwprintw(win, i+section+1, 1 + strchr(create_fields[i][0], ' ') - create_fields[i][0], "%s", create_fields[i][1]);
-          //mvwprintw(win, i+section+1, 1 + 1, "%s", create_fields[i][1]);
         break;
       case CREATE_BUTTON:
         break;
       case SESSION_NAME:
-        break;
-      case STARTING_PATH:
+      case STARTING_PATH:{
+                           const char *field = create_fields[i][1];
+                           mvwprintw(win, i+section+1, 1 + strlen(create_fields[i][0]), "%s", field);
+                         }
         break;
     }
 
