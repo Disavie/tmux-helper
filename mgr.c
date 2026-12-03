@@ -52,11 +52,11 @@ typedef enum{
 static char new_name[MAXLEN_NAME] = {0};
 static char new_path[MAXLEN_PATH] = {0};
 static char *create_fields[][2] = {
-  //Printed                                 //Current value
+  //Printed                                 //Default Value
   {"session name:    ",                      new_name},
   {"session path:    ",                      new_path},
   {"[ ] autosave session on detach? (TODO)",  " "},
-  {"[ ] attach on creation? (TODO)",          "x"},
+  {"[ ] attach on creation?",                 "x"},
   {"[ ] start a git repo?",                   "x"},
   {"[ ] create parent directories if needed?","x"},
   {"[ ] include build scripts? (TODO)",       " "},
@@ -142,6 +142,9 @@ main (int argc, char * argv[]){
   WindowHandles[INFO_WIN].updater =  update_inf_win;
   WindowHandles[CREATION_WIN].win = create_window(starty, startx + COLS/2, LINES, COLS/2);
   WindowHandles[CREATION_WIN].updater = update_create_win;
+  char *pwd = getenv("PWD");
+  strncpy(create_fields[SESSION_NAME][1], strrchr(pwd, '/') + 1, MAXLEN_NAME);
+  strncpy(create_fields[STARTING_PATH][1], pwd, MAXLEN_NAME);
 
   int tmy, tmx, sy, sx;
   getmaxyx(WindowHandles[SESSIONS_WIN].win, tmy, tmx);
