@@ -19,13 +19,15 @@ typedef struct{
 
 #define INFO_FIELDS 6 
 typedef enum{
-  NAME = 0,
+  __NAME = 0, //<Dont use this, its for the formatted active-indicated name
+  NAME,
   ACTIVE_COUNT,
   PATH,
   TCREAT,
   TACTIVE
 }INFO;
 static const char *info_names[INFO_FIELDS] = {
+  NULL,
   "session name:    ",
   "active windows:  ",
   "session path:    ",
@@ -61,7 +63,7 @@ timecmp(const void *s1, const void *s2){
   const char *y = ((char **)(s2))[TACTIVE];
   int a = atoi(x);
   int b = atoi(y);
-  return  (a < b) - (b > a);
+  return  (a < b) - (b < a);
 };
 
 int
@@ -82,12 +84,6 @@ main (int argc, char * argv[]){
 
   get_tmux_sessions2();
   qsort(&tmux_sessions, sess_count, INFO_FIELDS * sizeof(char **), timecmp); //<Sort by recent activity
-  for(int i = 0 ; i < sess_count ; i++){
-    for(int j = 0; j < INFO_FIELDS; j++){
-      printf("%s ", tmux_sessions[i][j]);
-    }
-    printf("\n");
-  }
   getbegyx(stdscr, starty, startx);
 
 
@@ -98,7 +94,7 @@ main (int argc, char * argv[]){
   MEVENT ev;
   const char *selection;
   tmux_sessions_win = create_window(starty, startx, LINES/2, COLS/2); 
-  WINDOW *inf_win = create_window(LINES/2, startx, LINES/2 + 1, COLS/2); 
+  WINDOW *inf_win = create_window(LINES/2, startx, LINES-getmaxy(tmux_sessions_win), COLS/2); 
 
   int tmy, tmx, sy, sx;
   getmaxyx(tmux_sessions_win, tmy, tmx);
@@ -153,7 +149,7 @@ main (int argc, char * argv[]){
       case '\n':
       case KEY_ENTER:
         //Last entry is (null), set selection to NULL and we handle later
-        selection = sel_sess_idx != sess_count-1 ? tmux_sessions[sel_sess_idx][0] : NULL;
+        selection = sel_sess_idx != sess_count ? tmux_sessions[sel_sess_idx][NAME] : NULL;
         goto exit_loop;
       default:
         break;
@@ -239,9 +235,9 @@ update_inf_win(WINDOW *win){
     if(sel == NULL) return;
     for(int i = 1; i < INFO_FIELDS; i++){
       wattron(win, A_BOLD);
-      mvwprintw(win,i,1,"%s", info_names[i-1]);
+      mvwprintw(win,i,1,"%s", info_names[i]);
       wattroff(win, A_BOLD);
-      if(i - 1 == TACTIVE || i - 1 == TCREAT){
+      if(i == TACTIVE || i  == TCREAT){
         time_t t = (time_t)strtol(sel[i], NULL, 10);
         struct tm tm;
         char out[64];
