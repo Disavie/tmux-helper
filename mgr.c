@@ -42,6 +42,7 @@ static int tmux_env;
 void (*go)(void *);
 static int sel_sess_idx = 0;
 WINDOW *active_win;
+WINDOW *tmux_sessions_win;
 
 void detach_session(void *a);
 void attach_to_session(void *sel);
@@ -96,7 +97,7 @@ main (int argc, char * argv[]){
   refresh();
   MEVENT ev;
   const char *selection;
-  WINDOW *tmux_sessions_win = create_window(starty, startx, LINES/2, COLS/2); 
+  tmux_sessions_win = create_window(starty, startx, LINES/2, COLS/2); 
   WINDOW *inf_win = create_window(LINES/2, startx, LINES/2 + 1, COLS/2); 
 
   int tmy, tmx, sy, sx;
@@ -221,6 +222,11 @@ update_selection_win(WINDOW *win){
 
 void
 update_inf_win(WINDOW *win){
+  if(active_win == tmux_sessions_win)
+    wattroff(win, A_DIM);
+  else
+    wattron(win, A_DIM);
+
     werase(win);
 
     box(win, 0, 0);
