@@ -350,6 +350,7 @@ new_tmux_session(){
 int
 update_create_win(WINDOW *win, int sel_idx){
 
+  werase(win);
   static int cur_sel = 0;
   static int first_update = 1; //< Used so the first update doesn't have anything in this window selected
   cur_sel += sel_idx;
@@ -389,7 +390,7 @@ update_create_win(WINDOW *win, int sel_idx){
       case SESSION_NAME:
       case STARTING_PATH:{
                            const char *field = create_fields[i][1];
-                           mvwprintw(win, i+section+1, 1 + strlen(create_fields[i][0]), "%s", field);
+                           mvwprintw(win, i+section+1, 1 + strlen(create_fields[i][0]), "%.*s", (int)strlen(field), field);
                            break;
                          }
     }
