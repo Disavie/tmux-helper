@@ -34,12 +34,20 @@ static const char *info_names[] = {
 typedef enum{
   SESSION_NAME,
   STARTING_PATH,
+
+  AUTOSAVE_BUTTON,
+  CREATE_GIT_BUTTON,
+  INCLUDE_BUILD_SCRIPTS_BUTTON,
+
   CREATE_BUTTON,
 }creation_info_idx;
 static const char *create_fields[] = {
   "session name:    ",
   "session path:    ",
-  "LETS GO",
+  "[ ] autosave session on detach? (TODO)",
+  "[ ] start a git repo?",
+  "[ ] include build scripts? (TODO)",
+  "[LETS GO]",
 };
 #define CREATE_FIELDS ((int)(sizeof(create_fields)/sizeof(create_fields[0])))
 
@@ -293,16 +301,18 @@ update_create_win(WINDOW *win, int sel_idx){
   mvwprintw(win, 0, (mx - strlen(title))/2, "%s", title);
   wattroff(win, A_BOLD);
 
-
+  int section = 0;
   for(int i = 0; i < CREATE_FIELDS; i++){
     if(cur_sel == i && !first_update) wattron(win, A_REVERSE);
 
     if(i == CREATE_BUTTON)
-      mvwprintw(win,my/2,mx/2,"%s", create_fields[i]);
+      mvwprintw(win,my-2,mx/2,"%s", create_fields[i]);
     else
-      mvwprintw(win,i+1,1,"%s", create_fields[i]);
+      mvwprintw(win,i+section+1,1,"%s", create_fields[i]);
 
     if(cur_sel == i && !first_update) wattroff(win, A_REVERSE);
+
+    if(i == STARTING_PATH) section++; //Spacer to seperate from user-entry and the 'buttons'
   }
 
   wrefresh(win);
