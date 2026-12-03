@@ -34,12 +34,14 @@ static const char *info_names[] = {
 typedef enum{
   SESSION_NAME,
   STARTING_PATH,
+  CREATE_BUTTON,
 }creation_info_idx;
 static const char *create_fields[] = {
   "session name:    ",
   "session path:    ",
+  "LETS GO",
 };
-#define CREATE_FIELDS (sizeof(create_fields)/sizeof(create_fields[0]))
+#define CREATE_FIELDS ((int)(sizeof(create_fields)/sizeof(create_fields[0])))
 
 static char *tmux_sessions[MAX_SESSIONS][INFO_FIELDS];
 static int sess_count = 0;
@@ -167,10 +169,11 @@ main (int argc, char * argv[]){
                        int sel_idx = update_selection_window(active_win, 0); // <0 doesnt update the selected idx
                        if(active_win == tmux_sessions_win){
                          selection = tmux_sessions[sel_idx][NAME];
+                         goto exit_loop;
                        }else{
+                         delta_idx++;
                          //creation menu selection stuff
                        }
-                       goto exit_loop;
                      }
       default:
         break;
@@ -259,8 +262,8 @@ update_sessions_win(WINDOW *win, int sel_idx){
   mvwprintw(win, 0, (getmaxx(win) - strlen(title))/2, "%s", title);
   wattroff(win, A_BOLD);
 
-  if(cur_sel > sess_count - 1) cur_sel = sess_count - 1;
-  if(cur_sel < 0) cur_sel = 0;
+  if(cur_sel > sess_count - 1) cur_sel = 0;
+  if(cur_sel < 0) cur_sel = sess_count -1;
 
   for(int i = 0; i < sess_count; i++){
     if(cur_sel == i) wattron(win, A_REVERSE);
@@ -275,26 +278,35 @@ int
 update_create_win(WINDOW *win, int sel_idx){
 
   static int cur_sel = 0;
+  static int first_update = 1; //< Used so the first update doesn't have anything in this window selected
   cur_sel += sel_idx;
 
   if(cur_sel > CREATE_FIELDS - 1) cur_sel = CREATE_FIELDS - 1;
   if(cur_sel < 0) cur_sel = 0;
 
+  int my, mx;
+  getmaxyx(win, my, mx);
+
   box(win, 0, 0);
   wattron(win, A_BOLD);
   char *title="New Session";
-  mvwprintw(win, 0, (getmaxx(win) - strlen(title))/2, "%s", title);
+  mvwprintw(win, 0, (mx - strlen(title))/2, "%s", title);
   wattroff(win, A_BOLD);
 
+
   for(int i = 0; i < CREATE_FIELDS; i++){
-    if(cur_sel == i) wattron(win, A_REVERSE);
-    mvwprintw(win,i+1,1,"%s", create_fields[i]);
-    if(cur_sel == i) wattroff(win, A_REVERSE);
+    if(cur_sel == i && !first_update) wattron(win, A_REVERSE);
+
+    if(i == CREATE_BUTTON)
+      mvwprintw(win,my/2,mx/2,"%s", create_fields[i]);
+    else
+      mvwprintw(win,i+1,1,"%s", create_fields[i]);
+
+    if(cur_sel == i && !first_update) wattroff(win, A_REVERSE);
   }
 
-  mvwprintw(win, getmaxy(win)/2, getmaxx(win)/2, "$$$$$$$$$$$$$$$$");
-
   wrefresh(win);
+  first_update = 0;
   return cur_sel;
 }
 
