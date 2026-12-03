@@ -70,7 +70,7 @@ static char buf[1024]; //general purpose buffer
 static const int bufsz = 1024;
 static int starty, startx;
 static int tmux_env;
-static int sel_sess_idx = 0;
+static int wcursx, wcursy;
 typedef struct{
   WINDOW *win;
   int (*updater)(WINDOW *, int);
@@ -87,7 +87,7 @@ static int active_win;
 static void detach_session(void *a);
 static void attach_to_session(void *sel);
 static void switch_to_session(void *sel);
-static void new_tmux_session();
+static void new_tmux_session(void *ignored);
 static inline int min(const int a, const int b){return a < b ? a : b;};
 static inline int is_active(WINDOW *w){ return w == WindowHandles[active_win].win;}
 static inline int is_selected(int field_idx){return strcmp(create_fields[field_idx][1], "x") == 0;}
@@ -155,7 +155,6 @@ main (int argc, char * argv[]){
   int delta_idx = 0;
 
   for(;;){
-    
     for(int i = 0; i < NO_WINS; i++){
       if(i == active_win)
         WindowHandles[i].updater(WindowHandles[i].win,delta_idx);
@@ -163,7 +162,15 @@ main (int argc, char * argv[]){
         WindowHandles[i].updater(WindowHandles[i].win, 0);
     }
 
+    if(is_active(WindowHandles[CREATION_WIN].win)){
+      WINDOW *w = WindowHandles[CREATION_WIN].win;
+      curs_set(1);
+      wmove(w, wcursy, wcursx);
+      wrefresh(w);
+    }
+
     c = getch();
+    curs_set(0);
     delta_idx = 0;
     switch (c){
       case CTRL_C:
@@ -179,7 +186,7 @@ main (int argc, char * argv[]){
         break;
 /* regular cases */
       case 'q':
-        if(WindowHandles[active_win].win == WindowHandles[SESSIONS_WIN].win)
+        if(is_active(WindowHandles[SESSIONS_WIN].win) || WindowHandles[CREATION_WIN].updater(WindowHandles[CREATION_WIN].win,0) > SESSION_PATH)
           goto exit_loop;
       case 'l':
         break;
@@ -363,29 +370,30 @@ update_creation_values(void * val, int sel_idx){
       }
       break;
     case SESSION_NAME:
-    case SESSION_PATH:{
-                         //TO DO make sure this doesnt go longer than MAXLEN_NAME or MAXLEN_PATH
-                         //Extract below into own function
-                         char *field = create_fields[sel_idx][1];
-                         int c = *(int *)val;
-                         switch(c){
-                           case '\t':
-                           case '\n':
-                           case KEY_MOUSE:
-                           //case KEY_F0: //<All function keys?
-                             return 0;
-                           case KEY_BACKSPACE:
-                             field[strlen(create_fields[sel_idx][1]) - 1] = '\0';
-                             break;
-                            default:
-                             if(c < 127 && c > 31 && c != DELIMITER[0]) //In range of "% thru ~", excluding DELIMITER which for now is ^
-                               field[strlen(create_fields[sel_idx][1])] = *(char *)val;
+    case SESSION_PATH:
+      {
+        //TO DO make sure this doesnt go longer than MAXLEN_NAME or MAXLEN_PATH
+        //Extract below into own function
+        char *field = create_fields[sel_idx][1];
+        int c = *(int *)val;
+        switch(c){
+          case '\t':
+          case '\n':
+          case KEY_MOUSE:
+            //case KEY_F0: //<All function keys?
+            return 0;
+          case KEY_BACKSPACE:
+            field[strlen(create_fields[sel_idx][1]) - 1] = '\0';
+            break;
+          default:
+            if(c < 127 && c > 31 && c != DELIMITER[0]) //In range of "% thru ~", excluding DELIMITER which for now is ^
+              field[strlen(create_fields[sel_idx][1])] = *(char *)val;
 
-                         }
-                       }
-                       break;
+        }
+      }
+      break;
     case CREATE_BUTTON:
-                       break;
+      break;
   }
   return 0;
 }
@@ -448,8 +456,6 @@ update_create_win(WINDOW *win, int sel_idx){
   mvwprintw(win, 0, (mx - strlen(title))/2, "%s", title);
   wattroff(win, A_BOLD);
 
-
-
   int section = 0;
   for(int i = 0; i < CREATE_FIELDS; i++){
     if(cur_sel == i && ac) wattron(win, A_REVERSE);
@@ -466,16 +472,27 @@ update_create_win(WINDOW *win, int sel_idx){
       case INCLUDE_BUILD_SCRIPTS_BUTTON:
       case CREATE_PARENT_DIRS_BUTTON:
       case ATTACH_ON_CREATE_BUTTON:
+          if(cur_sel == i){
+            getyx(win, wcursy, wcursx);
+            wcursx = 1 + strchr(create_fields[i][0], ' ') - create_fields[i][0];
+          }
           mvwprintw(win, i+section+1, 1 + strchr(create_fields[i][0], ' ') - create_fields[i][0], "%s", create_fields[i][1]);
         break;
       case CREATE_BUTTON:
+          if(cur_sel == i){
+            getyx(win, wcursy, wcursx);
+          }
         break;
       case SESSION_NAME:
-      case SESSION_PATH:{
-                           const char *field = create_fields[i][1];
-                           mvwprintw(win, i+section+1, 1 + strlen(create_fields[i][0]), "%.*s", (int)strlen(field), field);
-                           break;
-                         }
+      case SESSION_PATH:
+        {
+          const char *field = create_fields[i][1];
+          mvwprintw(win, i+section+1, 1 + strlen(create_fields[i][0]), "%.*s", (int)strlen(field), field);
+          if(cur_sel == i){
+            getyx(win, wcursy, wcursx);
+          }
+          break;
+        }
     }
 
     if(cur_sel == i && ac) wattroff(win, A_REVERSE);
