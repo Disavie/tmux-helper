@@ -151,6 +151,7 @@ main (int argc, char * argv[]){
         break;
 /* regular cases */
       case 'q':
+        if(active_win == tmux_sessions_win)
         goto exit_loop;
       case '\t':
         active_win = (active_win == tmux_sessions_win ? creation_win : tmux_sessions_win);
@@ -322,6 +323,7 @@ update_creation_values(void * val, int sel_idx){
                            case '\t':
                            case '\n':
                            case KEY_MOUSE:
+                           case KEY_F0: //<All function keys?
                              return 0;
                            case KEY_BACKSPACE:
                              field[strlen(create_fields[sel_idx][1]) - 1] = '\0';
