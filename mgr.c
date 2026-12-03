@@ -227,6 +227,8 @@ main (int argc, char * argv[]){
       default:
         break;
     }
+    if(is_active(WindowHandles[CREATION_WIN].win))
+      update_creation_values(&c, WindowHandles[CREATION_WIN].updater(WindowHandles[CREATION_WIN].win, 0));
 
   }
 exit_loop:
