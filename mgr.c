@@ -41,8 +41,8 @@ typedef enum{
 
   CREATE_BUTTON,
 }creation_info_idx;
-#define MAXLEN_NAME
-#define MAXLEN_PATH
+#define MAXLEN_NAME 128
+#define MAXLEN_PATH 128
 static char new_name[MAXLEN_NAME] = {0};
 static char new_path[MAXLEN_PATH] = {0};
 static char *create_fields[][2] = {
@@ -362,8 +362,8 @@ update_create_win(WINDOW *win, int sel_idx){
       case STARTING_PATH:{
                            const char *field = create_fields[i][1];
                            mvwprintw(win, i+section+1, 1 + strlen(create_fields[i][0]), "%s", field);
+                           break;
                          }
-        break;
     }
 
     if(cur_sel == i && !first_update) wattroff(win, A_REVERSE);
