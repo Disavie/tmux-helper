@@ -242,6 +242,8 @@ update_inf_win(WINDOW *win){
     char *title="Session Info";
     mvwprintw(win, 0, (getmaxx(win) - strlen(title))/2, "%s", title);
     wattroff(win, A_BOLD);
+
+    int max_len = getmaxx(win) - strlen(info_names[NAME]) - 2; // < added -2 to not overwrite borders
     
     char **sel = tmux_sessions[sel_sess_idx];
     if(sel == NULL) return;
@@ -255,10 +257,10 @@ update_inf_win(WINDOW *win){
         char out[64];
         localtime_r(&t, &tm);
         strftime(out, sizeof out, "%Y-%m-%d %H:%M:%S", &tm);
-        wprintw(win,"%s",out);
+        wprintw(win,"%.*s",max_len, out);
 
       }else
-        wprintw(win,"%s", sel[i]);
+        wprintw(win,"%.*s", max_len, sel[i]);
 
     }
     wrefresh(win);
