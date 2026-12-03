@@ -50,7 +50,8 @@ main (int argc, char * argv[]){
   //cbreak(); //or use raw()
   raw();
   keypad(stdscr, true); //<  Allow function keys
-//  start_color();
+  start_color();
+  curs_set(0);
   mousemask(ALL_MOUSE_EVENTS & ~REPORT_MOUSE_POSITION,NULL);
 
   get_tmux_sessions2();
@@ -181,7 +182,7 @@ print_selection_win(WINDOW *win){
 
 void
 update_inf_win(WINDOW *win){
-    wclear(win);
+    werase(win);
 
     box(win, 0, 0);
     wattron(win, A_BOLD);
@@ -190,6 +191,7 @@ update_inf_win(WINDOW *win){
     wattroff(win, A_BOLD);
     
     const char **sel = tmux_sessions[sel_sess_idx];
+    if(sel == NULL) return;
     for(int i = 1; i < INFO_FIELDS; i++){
       wattron(win, A_BOLD);
       switch(i){
@@ -210,7 +212,7 @@ update_inf_win(WINDOW *win){
           break;
       }
       wattroff(win, A_BOLD);
-      wprintw(win,"%s", sel[i]);
+      wprintw(win,"%s", sel[i] == NULL ? "" : sel[i]);
     }
     wrefresh(win);
 }
