@@ -63,20 +63,36 @@ static const int bufsz = 1024;
 static int starty, startx;
 static int tmux_env;
 static int sel_sess_idx = 0;
-WINDOW *active_win;
-WINDOW *tmux_sessions_win;
+typedef struct{
+  WINDOW *win;
+  int (*updater)(WINDOW *, int);
+}WindowHandle;
+
+#define NO_WINS 3
+#define SESSIONS_WIN 0
+#define INFO_WIN 1
+#define CREATION_WIN 2
+static WindowHandle WindowHandles[NO_WINS];
+
+static int active_win;
 
 static void detach_session(void *a);
 static void attach_to_session(void *sel);
 static void switch_to_session(void *sel);
 static void new_tmux_session();
 static inline int min(const int a, const int b){return a < b ? a : b;};
+static inline void dim_if_inactive(WINDOW * win){
+  if(win == WindowHandles[active_win].win)
+    wattroff(win, A_DIM);
+  else
+    wattron(win, A_DIM);
+}
 static void get_tmux_sessions();
 static void get_tmux_sessions2();
 static WINDOW * create_window(int y, int x, int my, int mx);
 static int update_sessions_win(WINDOW *win, int sel_idx);
 static int update_create_win(WINDOW *win, int sel_idx);
-static void update_inf_win(WINDOW *win, int sel_idx);
+static int update_inf_win(WINDOW *win, int sel_idx);
 static int update_creation_values(void * val, int sel_idx);
 
 static int
@@ -88,11 +104,11 @@ timecmp(const void *s1, const void *s2){
   return  (a < b) - (b < a);
 };
 
+void (*go)(void *);
 int
 main (int argc, char * argv[]){
   //Are we in tmux already?
   tmux_env = getenv("TMUX") != NULL ? 1 : 0; 
-  void (*go)(void *);
   if(tmux_env) go = switch_to_session;
   else go = attach_to_session;
 
@@ -115,31 +131,32 @@ main (int argc, char * argv[]){
   refresh();
   MEVENT ev;
   const char *selection;
-  tmux_sessions_win = create_window(starty, startx, LINES/2, COLS/2); 
-  WINDOW *inf_win = create_window(LINES/2, startx, LINES-getmaxy(tmux_sessions_win), COLS/2); 
+  WindowHandles[SESSIONS_WIN].win =  create_window(starty, startx, LINES/2, COLS/2); 
+  WindowHandles[SESSIONS_WIN].updater =  update_sessions_win;
+
+  WindowHandles[INFO_WIN].win =  create_window(LINES/2, startx, LINES - getmaxy(WindowHandles[SESSIONS_WIN].win), COLS/2); 
+  WindowHandles[INFO_WIN].updater =  update_inf_win;
+
+  WindowHandles[CREATION_WIN].win = create_window(starty, startx + COLS/2, LINES, COLS/2);
+  WindowHandles[CREATION_WIN].updater = update_create_win;
 
   int tmy, tmx, sy, sx;
-  getmaxyx(tmux_sessions_win, tmy, tmx);
-  getbegyx(tmux_sessions_win, sy, sx);
+  getmaxyx(WindowHandles[SESSIONS_WIN].win, tmy, tmx);
+  getbegyx(WindowHandles[SESSIONS_WIN].win, sy, sx);
 
-  WINDOW *creation_win = create_window(starty, startx + COLS/2, LINES, COLS/2); 
-  update_create_win(creation_win, 0);
 
-  active_win = tmux_sessions_win;
+  active_win = 0;
   int (*update_selection_window)(WINDOW *, int sel_idx) = update_sessions_win;
   int delta_idx = 0;
 
   for(;;){
     
-
-    update_selection_window = (active_win == tmux_sessions_win ? update_sessions_win: update_create_win);
-
-    if(active_win == creation_win){
-      update_creation_values(&c, update_selection_window(active_win,0));
+    for(int i = 0; i < NO_WINS; i++){
+      if(i == active_win)
+        WindowHandles[i].updater(WindowHandles[i].win,delta_idx);
+      else
+        WindowHandles[i].updater(WindowHandles[i].win,0);
     }
-
-    int z = update_selection_window(active_win, delta_idx);
-    update_inf_win(inf_win, z);
 
     c = getch();
     delta_idx = 0;
@@ -151,21 +168,22 @@ main (int argc, char * argv[]){
         break;
 /* regular cases */
       case 'q':
-        if(active_win == tmux_sessions_win)
+        if(WindowHandles[active_win].win == WindowHandles[SESSIONS_WIN].win)
         goto exit_loop;
       case '\t':
-        active_win = (active_win == tmux_sessions_win ? creation_win : tmux_sessions_win);
+        active_win = (active_win+1) % NO_WINS;
+        break;
         break;
       case 'h':
         break;
       case 'l':
         break;
       case 'j':
-        if(active_win == tmux_sessions_win)
+        if(WindowHandles[active_win].win == WindowHandles[SESSIONS_WIN].win)
           delta_idx++;
         break;
       case 'k':
-        if(active_win == tmux_sessions_win)
+        if(WindowHandles[active_win].win == WindowHandles[SESSIONS_WIN].win)
           delta_idx--;
         break;
 /* mouse */
@@ -176,16 +194,16 @@ main (int argc, char * argv[]){
             int x = ev.x;
             int target = y - 1; //top border
 
-            if(wmouse_trafo(tmux_sessions_win, &ev.y , &ev.x, false)){
-              active_win = tmux_sessions_win;
+            if(wmouse_trafo(WindowHandles[SESSIONS_WIN].win, &ev.y , &ev.x, false)){
+              WindowHandles[active_win].win = WindowHandles[SESSIONS_WIN].win;
               update_selection_window = update_sessions_win;
 
-            }else if(wmouse_trafo(creation_win, &y, &x, false)){
-                active_win = creation_win;
+            }else if(wmouse_trafo(WindowHandles[CREATION_WIN].win, &y, &x, false)){
+                WindowHandles[active_win].win = WindowHandles[CREATION_WIN].win;
                 update_selection_window = update_create_win;
 
             }
-            delta_idx = target - update_selection_window(active_win,0);
+            delta_idx = target - update_selection_window(WindowHandles[active_win].win,0);
           }   
         break;
         }
@@ -194,8 +212,8 @@ main (int argc, char * argv[]){
       case '\n':
       case KEY_ENTER:{
                        //Last entry is (null), set selection to NULL and we handle later
-                       int sel_idx = update_selection_window(active_win, 0); // <0 doesnt update the selected idx
-                       if(active_win == tmux_sessions_win){
+                       int sel_idx = update_selection_window(WindowHandles[active_win].win, 0); // <0 doesnt update the selected idx
+                       if(WindowHandles[active_win].win == WindowHandles[SESSIONS_WIN].win){
                          selection = tmux_sessions[sel_idx][NAME];
                          goto exit_loop;
                        }else{
@@ -209,8 +227,9 @@ main (int argc, char * argv[]){
 
   }
 exit_loop:
-  delwin(creation_win);
-  delwin(tmux_sessions_win);
+  for(int i = 0; i < NO_WINS; i++){
+    delwin(WindowHandles[i].win);
+  }
   endwin();
   //Here we go!
   go((char *)selection);
@@ -247,9 +266,9 @@ create_window(int y, int x, int my, int mx){
   return win;
 }
 
-void
+int
 update_inf_win(WINDOW *win, int sel_idx){
-
+  dim_if_inactive(win);
     werase(win);
 
     box(win, 0, 0);
@@ -261,7 +280,7 @@ update_inf_win(WINDOW *win, int sel_idx){
     int max_len = getmaxx(win) - strlen(info_names[NAME]) - 2; // < added -2 to not overwrite borders
     
     char **sel = tmux_sessions[sel_idx];
-    if(sel == NULL) return;
+    if(sel == NULL) return 1;
     for(int i = 1; i < INFO_FIELDS; i++){
       wattron(win, A_BOLD);
       mvwprintw(win,i,1,"%s", info_names[i]);
@@ -279,9 +298,11 @@ update_inf_win(WINDOW *win, int sel_idx){
 
     }
     wrefresh(win);
+    return 0;
 }
 int
 update_sessions_win(WINDOW *win, int sel_idx){
+  dim_if_inactive(win);
   static int cur_sel = 0;
   cur_sel += sel_idx;
 
@@ -349,9 +370,10 @@ new_tmux_session(){
   execvp(cmd[0], (char **)cmd);
 }
 
+
 int
 update_create_win(WINDOW *win, int sel_idx){
-
+  dim_if_inactive(win);
   werase(win);
   static int cur_sel = 0;
   static int first_update = 1; //< Used so the first update doesn't have anything in this window selected
