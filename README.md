@@ -1,3 +1,6 @@
+note to self:: crashing is done becasue creation of new session isnt properly setting the starting directory
+
+
 # tmux session manager
 
 An ncurses-powered TUI for managing tmux sessions.

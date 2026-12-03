@@ -229,10 +229,9 @@ main (int argc, char * argv[]){
     }
     if(is_active(WindowHandles[CREATION_WIN].win))
       update_creation_values(&c, WindowHandles[CREATION_WIN].updater(WindowHandles[CREATION_WIN].win, 0));
-
   }
 exit_loop:
-  for(int i = 0; i < NO_WINS; i++){
+  for(int i = 0; i < __NO_WINS; i++){
     delwin(WindowHandles[i].win);
   }
   endwin();
@@ -279,9 +278,9 @@ dim_if_inactive(WINDOW * win, WINDOW *applicant) {
    else
      wattron(applicant, A_DIM); 
  }
+
 int
 update_inf_win(WINDOW *win, int sel_idx){
-
   dim_if_inactive(WindowHandles[SESSIONS_WIN].win,win);
   werase(win);
   box(win, 0, 0);
@@ -378,9 +377,13 @@ update_creation_values(void * val, int sel_idx){
 
 void
 new_tmux_session(){
+  const char *path = create_fields[STARTING_PATH][1];
+  if(strlen(path) == 0){
+    path = "~";
+  }
   const char *cmd[] = {"tmux", "new-session",\
-      "-t", create_fields[SESSION_NAME][1],\
-      "-c", create_fields[STARTING_PATH][1],\
+      "-s", create_fields[SESSION_NAME][1],\
+      "-c", path,\
       NULL};
   execvp(cmd[0], (char **)cmd);
 }
