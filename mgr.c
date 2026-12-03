@@ -1,6 +1,7 @@
 #include <ncurses.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <time.h>
 #include <unistd.h>
 #include <sys/wait.h>
 #include <string.h>
@@ -115,7 +116,7 @@ main (int argc, char * argv[]){
       case '\n':
       case KEY_ENTER:
         //Last entry is (null), set selection to NULL and we handle later
-        selection = sel_sess_idx != sess_count-1 ? tmux_sessions[sel_sess_idx][INFO_FIELDS-1] : NULL;
+        selection = sel_sess_idx != sess_count-1 ? tmux_sessions[sel_sess_idx][0] : NULL;
         goto exit_loop;
       default:
         break;
@@ -166,22 +167,52 @@ print_selection_win(WINDOW *win){
     if(sel_sess_idx < 0) sel_sess_idx = 0;
 
     wattron(win, A_BOLD);
-    char *title="Active tmux sessions:";
+    char *title="Active tmux Sessions";
     mvwprintw(win, 0, (getmaxx(win) - strlen(title))/2, "%s", title);
     wattroff(win, A_BOLD);
 
     for(int i = 0; i < sess_count; i++){
       if(sel_sess_idx == i) wattron(win, A_REVERSE);
-        mvwprintw(win,i+1,1,"%s", tmux_sessions[i][INFO_FIELDS-1]);
+        mvwprintw(win,i+1,1,"%s", tmux_sessions[i][0]);
       if(sel_sess_idx == i) wattroff(win, A_REVERSE);
     }
     wrefresh(win);
 }
 
-
 void
 update_inf_win(WINDOW *win){
+    wclear(win);
 
+    box(win, 0, 0);
+    wattron(win, A_BOLD);
+    char *title="Session Info";
+    mvwprintw(win, 0, (getmaxx(win) - strlen(title))/2, "%s", title);
+    wattroff(win, A_BOLD);
+    
+    const char **sel = tmux_sessions[sel_sess_idx];
+    for(int i = 1; i < INFO_FIELDS; i++){
+      wattron(win, A_BOLD);
+      switch(i){
+        case 1:
+          mvwprintw(win,i,1,"session name:    ");
+          break;
+        case 2:
+          mvwprintw(win,i,1,"active windows:  ");
+          break;
+        case 3:
+          mvwprintw(win,i,1,"session path:    ");
+          break;
+        case 4:
+          mvwprintw(win,i,1,"created on:      ");
+          break;
+        case 5:
+          mvwprintw(win,i,1,"last active:     ");
+          break;
+      }
+      wattroff(win, A_BOLD);
+      wprintw(win,"%s", sel[i]);
+    }
+    wrefresh(win);
 }
 
 
@@ -197,11 +228,11 @@ get_tmux_sessions2(){
   if(pid == 0){ //< child
    //First formatting of session_name  is for nice printing in the list, repeat at the end to place into the info 
   const char *format = "#{?session_attached,[attached]: ,}#{session_name}"DELIMITER\
+                        "#{session_name}"DELIMITER\
                        "#{session_windows}"DELIMITER\
                        "#{session_path}"DELIMITER\
                        "#{t:session_created}"DELIMITER\
-                       "#{t:session_activity}"DELIMITER\
-                       "#{session_name}";
+                       "#{t:session_activity}";
 
     const char *cmd[] = {"tmux", "list-sessions", "-F", format, NULL};
     close(fd[PIPE_READ]);
