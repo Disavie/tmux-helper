@@ -18,6 +18,13 @@ typedef struct{
 }Cursor;
 
 #define INFO_FIELDS 6 
+typedef enum{
+  NAME = 0,
+  ACTIVE_COUNT,
+  PATH,
+  TCREAT,
+  TACTIVE
+}INFO;
 static const char *info_names[INFO_FIELDS] = {
   "session name:    ",
   "active windows:  ",
@@ -25,7 +32,7 @@ static const char *info_names[INFO_FIELDS] = {
   "created on:      ",
   "last active:     "
 };
-static const char *tmux_sessions[MAX_SESSIONS][INFO_FIELDS];
+static char *tmux_sessions[MAX_SESSIONS][INFO_FIELDS];
 static int sess_count = 0;
 static Cursor curs;
 static char buf[1024]; //general purpose buffer
@@ -47,6 +54,15 @@ void update_selection_win(WINDOW *win);
 void update_inf_win(WINDOW *win);
 void update_create_win(WINDOW *win);
 
+static int
+timecmp(const void *s1, const void *s2){
+  const char *x = ((char **)(s1))[TACTIVE];
+  const char *y = ((char **)(s2))[TACTIVE];
+  int a = atoi(x);
+  int b = atoi(y);
+  return  (a < b) - (b > a);
+};
+
 int
 main (int argc, char * argv[]){
   //Are we in tmux already?
@@ -64,6 +80,13 @@ main (int argc, char * argv[]){
   mousemask(ALL_MOUSE_EVENTS & ~REPORT_MOUSE_POSITION,NULL);
 
   get_tmux_sessions2();
+  qsort(&tmux_sessions, sess_count, INFO_FIELDS * sizeof(char **), timecmp); //<Sort by recent activity
+  for(int i = 0 ; i < sess_count ; i++){
+    for(int j = 0; j < INFO_FIELDS; j++){
+      printf("%s ", tmux_sessions[i][j]);
+    }
+    printf("\n");
+  }
   getbegyx(stdscr, starty, startx);
 
 
@@ -208,13 +231,23 @@ update_inf_win(WINDOW *win){
     mvwprintw(win, 0, (getmaxx(win) - strlen(title))/2, "%s", title);
     wattroff(win, A_BOLD);
     
-    const char **sel = tmux_sessions[sel_sess_idx];
+    char **sel = tmux_sessions[sel_sess_idx];
     if(sel == NULL) return;
     for(int i = 1; i < INFO_FIELDS; i++){
       wattron(win, A_BOLD);
       mvwprintw(win,i,1,"%s", info_names[i-1]);
       wattroff(win, A_BOLD);
-      wprintw(win,"%s", sel[i] == NULL ? "" : sel[i]);
+      if(i - 1 == TACTIVE || i - 1 == TCREAT){
+        time_t t = (time_t)strtol(sel[i], NULL, 10);
+        struct tm tm;
+        char out[64];
+        localtime_r(&t, &tm);
+        strftime(out, sizeof out, "%Y-%m-%d %H:%M:%S", &tm);
+        wprintw(win,"%s",out);
+
+      }else
+        wprintw(win,"%s", sel[i]);
+
     }
     wrefresh(win);
 }
@@ -253,8 +286,8 @@ get_tmux_sessions2(){
                         "#{session_name}"DELIMITER\
                        "#{session_windows}"DELIMITER\
                        "#{session_path}"DELIMITER\
-                       "#{t:session_created}"DELIMITER\
-                       "#{t:session_activity}";
+                       "#{session_created}"DELIMITER\
+                       "#{session_activity}";
 
     const char *cmd[] = {"tmux", "list-sessions", "-F", format, NULL};
     close(fd[PIPE_READ]);
@@ -277,8 +310,8 @@ get_tmux_sessions2(){
       tmux_sessions[sess_count][j] = tok;
       tok = strtok_r(NULL, DELIMITER, &tokb);
     }
-    sess_count++;
     if(line == NULL) break;
+    sess_count++;
     line = strtok_r(NULL, "\n", &lineb);
   }
 }
