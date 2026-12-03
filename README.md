@@ -1,6 +1,3 @@
-note to self:: crashing is done becasue creation of new session isnt properly setting the starting directory
-
-
 # tmux session manager
 
 An ncurses-powered TUI for managing tmux sessions.
@@ -39,12 +36,8 @@ An ncurses-powered TUI for managing tmux sessions.
 
 ## Build and run
 
-Replace `main.c` with your source file's name if it differs.
 
-```bash
-gcc -Wall -Wextra -g main.c -o tmux-manager -lncurses
-./tmux-manager
-```
+`./build.sh`
 
 ## Controls
 
@@ -64,7 +57,6 @@ gcc -Wall -Wextra -g main.c -o tmux-manager -lncurses
 ### High priority
 
 - [ ] Make the session list scrollable (handle more than `LINES/2` entries)
-- [ ] **Create new sessions gracefully from within tmux**
 
 ### Session management
 
@@ -73,7 +65,6 @@ gcc -Wall -Wextra -g main.c -o tmux-manager -lncurses
 
 ### New project session
 
-- [ ] Choose a name and starting path
 - [ ] Optionally start a git repo
 - [ ] Optionally include a `.gitignore`
 - [ ] Optionally include a default build script
@@ -83,11 +74,8 @@ gcc -Wall -Wextra -g main.c -o tmux-manager -lncurses
 
 - [ ] Add or integrate tools to save and restore sessions across reboots
 
-## Known limitations
-
-- `q` quits even while typing in a text field
-- Session creation is not fully working yet
-
+### Known issues
+- [ ] Can't deal with ^ character being in a session name
 
 
 (readme courtesy of some llm cuz i dont want to write all that^)

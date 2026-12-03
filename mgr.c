@@ -7,7 +7,7 @@
 #include <sys/wait.h>
 #include <string.h>
 
-#define DELIMITER "^" //going to use this as a delimiter to tokenize the response
+#define DELIMITER "^" //going to use this as a delimiter to tokenize the response, if this causes you problems idk maybe dont put ^ in your tmux session names. weirdo
 #define PIPE_READ 0
 #define PIPE_WRITE 1
 #define MAX_SESSIONS 64
@@ -92,13 +92,13 @@ static inline int min(const int a, const int b){return a < b ? a : b;};
 static inline int is_active(WINDOW *w){ return w == WindowHandles[active_win].win;}
 static inline int is_selected(int field_idx){return strcmp(create_fields[field_idx][1], "x") == 0;}
 static void dim_if_inactive(WINDOW * win, WINDOW *applicant);
-static void get_tmux_sessions();
 static void get_tmux_sessions2();
 static WINDOW * create_window(int y, int x, int my, int mx);
 static int update_sessions_win(WINDOW *win, int sel_idx);
 static int update_create_win(WINDOW *win, int sel_idx);
 static int update_inf_win(WINDOW *win, int sel_idx);
 static int update_creation_values(void * val, int sel_idx);
+static void fork_exec(const char **cmd);
 void cleanup();
 
 static int
@@ -128,7 +128,6 @@ main (int argc, char * argv[]){
   mousemask(ALL_MOUSE_EVENTS & ~REPORT_MOUSE_POSITION,NULL);
 
   get_tmux_sessions2();
-  qsort(&tmux_sessions, sess_count, INFO_FIELDS * sizeof(char **), timecmp); //<Sort by recent activity
   getbegyx(stdscr, starty, startx);
 
   printw("q to exit");
@@ -146,11 +145,6 @@ main (int argc, char * argv[]){
   char *pwd = getenv("PWD");
   strncpy(create_fields[SESSION_NAME][1], strrchr(pwd, '/') + 1, MAXLEN_NAME);
   strncpy(create_fields[SESSION_PATH][1], pwd, MAXLEN_NAME);
-
-  int tmy, tmx, sy, sx;
-  getmaxyx(WindowHandles[SESSIONS_WIN].win, tmy, tmx);
-  getbegyx(WindowHandles[SESSIONS_WIN].win, sy, sx);
-
 
   active_win = 0;
   int delta_idx = 0;
@@ -186,6 +180,24 @@ main (int argc, char * argv[]){
         active_win = CREATION_WIN;
         break;
 /* regular cases */
+      case 'r':
+        if(is_active(WindowHandles[SESSIONS_WIN].win)){
+
+        }
+        break;
+      case 'e':
+        break;
+      case 'd':
+        if(is_active(WindowHandles[SESSIONS_WIN].win)){
+          int sel_idx = WindowHandles[active_win].updater(WindowHandles[active_win].win, 0); 
+          selection = tmux_sessions[sel_idx][NAME];
+          const char *cmd[] = {"tmux", "kill-session", "-t", selection, 0};
+          fork_exec(cmd);
+          get_tmux_sessions2();
+        }
+        break;
+
+
       case 'q':
         if(is_active(WindowHandles[SESSIONS_WIN].win) || WindowHandles[CREATION_WIN].updater(WindowHandles[CREATION_WIN].win,0) > SESSION_PATH)
           goto exit_loop;
@@ -349,11 +361,20 @@ update_sessions_win(WINDOW *win, int sel_idx){
   if(cur_sel < 0) cur_sel = sess_count -1;
   WindowHandles[INFO_WIN].updater(WindowHandles[INFO_WIN].win, cur_sel);
 
+  int my, mx;
+  getmaxyx(win, my, mx);
+
   //Update info field
   box(win, 0, 0);
   wattron(win, A_BOLD);
   char *title="Active tmux Sessions";
-  mvwprintw(win, 0, (getmaxx(win) - strlen(title))/2, "%s", title);
+  mvwprintw(win, 0, (mx - strlen(title))/2, "%s", title);
+
+  wattron(win, A_DIM);
+  char *keys = "[d]elete [r]ename [e]dit";
+  mvwprintw(win, my - 2, (mx - strlen(keys)) - 2 , "%s", keys);
+  wattroff(win, A_DIM);
+
   wattroff(win, A_BOLD);
 
 
@@ -502,6 +523,22 @@ update_create_win(WINDOW *win, int sel_idx){
   return cur_sel;
 }
 
+/*
+ * Forks and execs the cmd, waits before returning
+ */
+void
+fork_exec(const char **cmd){
+
+  pid_t pid = fork();
+  if(pid == 0){
+    execvp(cmd[0], (char **)cmd);
+    perror("shit.");
+    exit(EXIT_FAILURE);
+  }
+  int st;
+  wait(&st);
+};
+
 
 
 void
@@ -513,7 +550,7 @@ get_tmux_sessions2(){
   if(pid == 0){ //< child
    //First formatting of session_name  is for nice printing in the list, repeat at the end to place into the info 
   const char *format = "#{?session_attached,*,}#{session_name}"DELIMITER\
-                        "#{session_name}"DELIMITER\
+                       "#{session_name}"DELIMITER\
                        "#{session_windows}"DELIMITER\
                        "#{session_path}"DELIMITER\
                        "#{session_created}"DELIMITER\
@@ -546,4 +583,5 @@ get_tmux_sessions2(){
     sess_count++;
     line = strtok_r(NULL, "\n", &lineb);
   }
+  qsort(&tmux_sessions, sess_count, INFO_FIELDS * sizeof(char **), timecmp); //<Sort by recent activity
 }
