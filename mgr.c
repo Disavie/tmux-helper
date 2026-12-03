@@ -15,6 +15,7 @@
 #define CTRL_D 0x4
 #define CTRL_N 0x0E
 #define CTRL_P 0x10
+#define KEY_ESCAPE 27
 
 
 typedef enum{
@@ -64,7 +65,7 @@ static char *create_fields[][2] = {
 };
 #define CREATE_FIELDS ((int)(sizeof(create_fields)/sizeof(create_fields[0])))
 
-static char *tmux_sessions[MAX_SESSIONS][INFO_FIELDS];
+static char *tmux_sessions[MAX_SESSIONS][INFO_FIELDS] = {0};
 static int sess_count = 0;
 static char buf[1024]; //general purpose buffer
 static const int bufsz = 1024;
@@ -93,11 +94,13 @@ static inline int is_active(WINDOW *w){ return w == WindowHandles[active_win].wi
 static inline int is_selected(int field_idx){return strcmp(create_fields[field_idx][1], "x") == 0;}
 static void dim_if_inactive(WINDOW * win, WINDOW *applicant);
 static void get_tmux_sessions2();
+static void free_sessions_info();
 static WINDOW * create_window(int y, int x, int my, int mx);
 static int update_sessions_win(WINDOW *win, int sel_idx);
 static int update_create_win(WINDOW *win, int sel_idx);
 static int update_inf_win(WINDOW *win, int sel_idx);
-static int update_creation_values(void * val, int sel_idx);
+static int update_creation_values(void *val, int sel_idx);
+static int rename_session(int sel_idx);
 static void fork_exec(const char **cmd);
 void cleanup();
 
@@ -135,7 +138,7 @@ main (int argc, char * argv[]){
   static int c;
   refresh();
   MEVENT ev;
-  const char *selection;
+  char selection[MAXLEN_NAME];
   WindowHandles[SESSIONS_WIN].win =  create_window(starty, startx, LINES/2, COLS/2); 
   WindowHandles[SESSIONS_WIN].updater =  update_sessions_win;
   WindowHandles[INFO_WIN].win =  create_window(LINES/2, startx, LINES - getmaxy(WindowHandles[SESSIONS_WIN].win), COLS/2); 
@@ -182,7 +185,17 @@ main (int argc, char * argv[]){
 /* regular cases */
       case 'r':
         if(is_active(WindowHandles[SESSIONS_WIN].win)){
-
+          int sel_idx =WindowHandles[active_win].updater(WindowHandles[active_win].win, 0);
+          char *oldname = strdup(tmux_sessions[sel_idx][NAME]);
+          if(rename_session(sel_idx)){
+            //Restore oldname
+            strcpy(tmux_sessions[sel_idx][NAME], oldname);
+          }else{
+            const char *cmd[] = {"tmux", "rename-session", "-t", oldname, tmux_sessions[sel_idx][NAME], NULL};
+            fork_exec(cmd);
+            get_tmux_sessions2();
+          }
+          free(oldname);
         }
         break;
       case 'e':
@@ -190,7 +203,7 @@ main (int argc, char * argv[]){
       case 'd':
         if(is_active(WindowHandles[SESSIONS_WIN].win)){
           int sel_idx = WindowHandles[active_win].updater(WindowHandles[active_win].win, 0); 
-          selection = tmux_sessions[sel_idx][NAME];
+          strncpy(selection, tmux_sessions[sel_idx][NAME], MAXLEN_NAME);
           const char *cmd[] = {"tmux", "kill-session", "-t", selection, 0};
           fork_exec(cmd);
           get_tmux_sessions2();
@@ -242,13 +255,13 @@ main (int argc, char * argv[]){
         {
           int sel_idx = WindowHandles[active_win].updater(WindowHandles[active_win].win, 0); 
           if(WindowHandles[active_win].win == WindowHandles[SESSIONS_WIN].win){
-            selection = tmux_sessions[sel_idx][NAME];
+            strncpy(selection, tmux_sessions[sel_idx][NAME], MAXLEN_NAME);
             goto exit_loop;
           }else if(is_active(WindowHandles[CREATION_WIN].win)){
             if(sel_idx == CREATE_BUTTON){
               new_tmux_session(NULL);
               if(is_selected(ATTACH_ON_CREATE_BUTTON)){
-                selection = create_fields[SESSION_NAME][1];
+                strncpy(selection, tmux_sessions[sel_idx][NAME], MAXLEN_NAME);
                 goto exit_loop;
               }else{
                 get_tmux_sessions2();
@@ -275,8 +288,39 @@ cleanup(){
   for(int i = 0; i < __NO_WINS; i++){
     delwin(WindowHandles[i].win);
   }
+  free_sessions_info();
   endwin();
 
+}
+int
+rename_session(int sel_idx){
+  int c;
+  for(;;){
+    WINDOW *w = WindowHandles[INFO_WIN].win;
+    int y = 1 + (NAME - 1); //1-1 but if we add some other entries before NAME then itll work lol
+    int x = 1 + strlen(tmux_sessions[sel_idx][NAME]) + strlen(info_names[NAME]);
+    wmove(w,y,x);
+    wrefresh(w);
+
+    curs_set(1);
+    c = getch();
+    curs_set(0);
+    switch(c){
+      case CTRL_C:
+      case KEY_ESCAPE:
+        return 1;
+      case  KEY_BACKSPACE:
+        tmux_sessions[sel_idx][NAME][strlen(tmux_sessions[sel_idx][NAME]) - 1] = '\0';
+        break;
+      case '\n':
+        return 0;
+      default:
+        if(c < 127 && c > 31 && c != DELIMITER[0]) //In range of "% thru ~", excluding DELIMITER which for now is ^
+          tmux_sessions[sel_idx][NAME][strlen(tmux_sessions[sel_idx][NAME])] = (char )c;
+
+    }
+    WindowHandles[INFO_WIN].updater(WindowHandles[INFO_WIN].win,sel_idx);
+  }
 }
 
 void
@@ -299,6 +343,32 @@ attach_to_session(void *sel){
     return;
   const char *cmd[] = {"tmux", "attach", "-t", (char *)sel, NULL};
   execvp(cmd[0], (char **)cmd);
+}
+
+void
+new_tmux_session(void * ignored){
+  //All these items of create_fields should be checked prior to this function
+  /*Create from within nested:
+   * 1. new-session -s <name> -c <path> [-d]
+   */
+#define  MAX_ARGS  16 // <Surely I won't need more than 16 args for one command bro
+  //command to create a named directory'd session but not attach
+  const char *cmd[MAX_ARGS] = {\
+    "tmux", "new-session",\
+      "-s", create_fields[SESSION_NAME][1],\
+      "-c", create_fields[SESSION_PATH][1],\
+      "-d",\
+      NULL,\
+  };
+  pid_t pid = fork();
+  if(pid == 0){
+    execvp(cmd[0], (char **)cmd);
+    perror("shit.");
+    exit(EXIT_FAILURE);
+  }
+  int st;
+  wait(&st);
+#undef MAX_ARGS
 }
 
 WINDOW*
@@ -428,32 +498,6 @@ update_creation_values(void * val, int sel_idx){
   return 0;
 }
 
-void
-new_tmux_session(void * ignored){
-  //All these items of create_fields should be checked prior to this function
-  /*Create from within nested:
-   * 1. new-session -s <name> -c <path> [-d]
-   */
-#define  MAX_ARGS  16 // <Surely I won't need more than 16 args for one command bro
-  //command to create a named directory'd session but not attach
-  const char *cmd[MAX_ARGS] = {\
-    "tmux", "new-session",\
-      "-s", create_fields[SESSION_NAME][1],\
-      "-c", create_fields[SESSION_PATH][1],\
-      "-d",\
-      NULL,\
-  };
-  pid_t pid = fork();
-  if(pid == 0){
-    execvp(cmd[0], (char **)cmd);
-    perror("shit.");
-    exit(EXIT_FAILURE);
-  }
-  int st;
-  wait(&st);
-#undef MAX_ARGS
-}
-
 int
 update_create_win(WINDOW *win, int sel_idx){
   dim_if_inactive(win, NULL);
@@ -479,11 +523,12 @@ update_create_win(WINDOW *win, int sel_idx){
   for(int i = 0; i < CREATE_FIELDS; i++){
     if(cur_sel == i && ac) wattron(win, A_REVERSE);
     //Print the setting display first
+    wattron(win, A_BOLD);
     if(i == CREATE_BUTTON)
       mvwprintw(win,my-2,mx/2,"%s", create_fields[i][0]);
     else
       mvwprintw(win,i+section+1,1,"%s", create_fields[i][0]);
-
+    wattroff(win, A_BOLD);
     //Now go back and print its current value
     switch(i){
       case AUTOSAVE_BUTTON:
@@ -572,16 +617,25 @@ get_tmux_sessions2(){
   char *tokb;
   char * line = strtok_r(buf, "\n", &lineb); //Current line
   waitpid(pid, NULL, 0);
-
+  //free_sessions_info();
   for(int i = 0; i < MAX_SESSIONS; i++){
+    if(line == NULL) break;
+
     char *tok = strtok_r(line, DELIMITER, &tokb);
     for(int j = 0; j < INFO_FIELDS; j++){
-      tmux_sessions[sess_count][j] = tok;
+      tmux_sessions[sess_count][j] = strdup(tok);
       tok = strtok_r(NULL, DELIMITER, &tokb);
     }
-    if(line == NULL) break;
     sess_count++;
     line = strtok_r(NULL, "\n", &lineb);
   }
   qsort(&tmux_sessions, sess_count, INFO_FIELDS * sizeof(char **), timecmp); //<Sort by recent activity
+}
+void
+free_sessions_info(){
+  for(int i = 0; i < sess_count; i++){
+    for(int j = 0; j < INFO_FIELDS; j++){
+      free(tmux_sessions[i][j]);
+    }
+  }
 }
