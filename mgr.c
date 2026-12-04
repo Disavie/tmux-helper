@@ -50,14 +50,15 @@ static const char *info_names[] = {
 typedef enum{
   SESSION_NAME,
   SESSION_PATH,
+  CREATE_BUTTON,
 
+  SECT1_BREAK,
   ATTACH_ON_CREATE_BUTTON,
   CREATE_GIT_BUTTON,
   CREATE_PARENT_DIRS_BUTTON,
   AUTOSAVE_BUTTON,
   INCLUDE_BUILD_SCRIPTS_BUTTON,
 
-  CREATE_BUTTON,
 }creation_info_idx;
 static char new_name[NAME_MAX] = {0};
 static char new_path[PATH_MAX] = {0};
@@ -65,12 +66,13 @@ static char *create_fields[][2] = {
   //Printed                                 //Default Value
   {"session name:    ",                      new_name},
   {"session path:    ",                      new_path},
-  {"[ ] attach on creation?",                 "x"},
+  {"[CREATE]",                               " "},
+  {"",                                       NULL},
+  {"[ ] attach on creation?",                 " "},
   {"[ ] start a git repo?",                   "x"},
   {"[ ] create parent directories if needed?","x"},
   {"[ ] autosave session on detach? (TODO)",  " "},
   {"[ ] include build scripts? (TODO)",       " "},
-  {"[LETS GO]",                               " "},
 };
 #define CREATE_FIELDS ((int)(sizeof(create_fields)/sizeof(create_fields[0])))
 
@@ -640,8 +642,18 @@ update_create_win(WINDOW *win, int sel_idx){
   static int cur_sel = 0;
   int ac = is_active(win);
 
-
+  int prev_sel = cur_sel;
   cur_sel += sel_idx;
+
+  //Logic for hanlding skipping the section break(s)
+  switch(cur_sel){
+    case SECT1_BREAK:
+      if(prev_sel == SECT1_BREAK - 1)
+        cur_sel++;
+      else
+        cur_sel--;
+  }
+
   if(cur_sel > CREATE_FIELDS - 1) cur_sel = 0;
   if(cur_sel < 0) cur_sel = CREATE_FIELDS - 1;
 
@@ -664,16 +676,26 @@ update_create_win(WINDOW *win, int sel_idx){
 
   wattroff(win, A_BOLD);
 
-  int section = 0;
   int max_len = getmaxx(win) - strlen(create_fields[SESSION_PATH][0]) - 2; // < added -2 to not overwrite borders
   for(int i = 0; i < CREATE_FIELDS; i++){
     if(cur_sel == i && ac) wattron(win, A_REVERSE);
-    //Print the setting display first
+    //Print the setting display first, in bold
     wattron(win, A_BOLD);
-    if(i == CREATE_BUTTON)
-      mvwprintw(win,i+section+2, mx/2,"%s", create_fields[i][0]);
-    else
-      mvwprintw(win,i+section+1,1,"%s", create_fields[i][0]);
+    switch(i){
+      case SECT1_BREAK:
+        {int temp = 1;
+          while(temp < mx - 1){
+            mvwaddch(win, i+1, temp, ACS_HLINE);
+            temp++;
+          }
+        }
+        break;
+      case CREATE_BUTTON:
+        mvwprintw(win,i+1, (mx - strlen(create_fields[i][0]))/2,"%s", create_fields[i][0]);
+        break;
+      default:
+        mvwprintw(win,i+1,1,"%s", create_fields[i][0]);
+    }
     wattroff(win, A_BOLD);
     //Now go back and print its current value
     switch(i){
@@ -686,7 +708,7 @@ update_create_win(WINDOW *win, int sel_idx){
             getyx(win, wcursy, wcursx);
             wcursx = 1 + strchr(create_fields[i][0], ' ') - create_fields[i][0];
           }
-          mvwprintw(win, i+section+1, 1 + strchr(create_fields[i][0], ' ') - create_fields[i][0], "%s", create_fields[i][1]);
+          mvwprintw(win, i+1, 1 + strchr(create_fields[i][0], ' ') - create_fields[i][0], "%s", create_fields[i][1]);
         break;
       case CREATE_BUTTON:
           if(cur_sel == i){
@@ -697,17 +719,14 @@ update_create_win(WINDOW *win, int sel_idx){
       case SESSION_PATH:
         {
           const char *field = create_fields[i][1];
-          mvwprintw(win, i+section+1, 1 + strlen(create_fields[i][0]), "%.*s", max_len, field);
+          mvwprintw(win, i+1, 1 + strlen(create_fields[i][0]), "%.*s", max_len, field);
           if(cur_sel == i){
             getyx(win, wcursy, wcursx);
           }
           break;
         }
     }
-
     if(cur_sel == i && ac) wattroff(win, A_REVERSE);
-
-    if(i == SESSION_PATH) section++; //Spacer to seperate from user-entry and the 'buttons'
   }
 
   wrefresh(win);
