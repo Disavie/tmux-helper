@@ -496,7 +496,6 @@ update_inf_win(WINDOW *win, int sel_idx){
     mvwprintw(win,i,1,"%s", info_names[i]);
     wattroff(win, A_BOLD);
     if(sel[i] == 0) continue;
-
     if(i == TACTIVE || i  == TCREAT){
       time_t t = (time_t)strtol(sel[i], NULL, 10);
       struct tm tm;
@@ -515,6 +514,7 @@ update_inf_win(WINDOW *win, int sel_idx){
 int
 update_sessions_win(WINDOW *win, int sel_idx){
   dim_if_inactive(win, NULL);
+  int ac = is_active(win);
   werase(win);
   static int cur_sel = 0;
   cur_sel += sel_idx;
@@ -534,9 +534,14 @@ update_sessions_win(WINDOW *win, int sel_idx){
   wattron(win, A_DIM);
   char *keys = "[d]elete [r]ename";
   mvwprintw(win, my - 2, (mx - strlen(keys)) - 2 , "%s", keys);
-  wattroff(win, A_DIM);
+  if(ac)wattroff(win, A_DIM);
 
   wattroff(win, A_BOLD);
+
+  //Special case for no sessions active
+  if(sess_count == 0){
+    mvwprintw(win,1,1,"[No Active Sessions]");
+  }
 
 
   for(int i = 0; i < sess_count; i++){
@@ -613,7 +618,7 @@ update_create_win(WINDOW *win, int sel_idx){
   char *keys2= "+ <C-n> / - <C-p>";
   mvwprintw(win, my - 3, (mx - strlen(keys1)) - 2 , "%s", keys1);
   mvwprintw(win, my - 2, (mx - strlen(keys2)) - 2 , "%s", keys2);
-  wattroff(win, A_DIM);
+  if(ac)wattroff(win, A_DIM);
 
   wattroff(win, A_BOLD);
 
