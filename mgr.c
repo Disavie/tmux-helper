@@ -1,3 +1,4 @@
+#include <linux/limits.h>
 #include <ncurses.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -16,6 +17,7 @@
 #define MAX_SESSIONS 64
 #define CTRL_C 0x3
 #define CTRL_D 0x4
+#define CTRL_F 0x06
 #define CTRL_N 0x0E
 #define CTRL_P 0x10
 #define KEY_ESCAPE 27
@@ -104,6 +106,8 @@ static int update_inf_win(WINDOW *win, int sel_idx);
 static int update_creation_values(void *val, int sel_idx);
 static int rename_session(int sel_idx);
 static void fork_exec(const char **cmd);
+static int get_path_from_fzf(char *out, size_t outsz);
+static void set_name_from_path(const char *p);
 void cleanup();
 
 static int
@@ -148,8 +152,8 @@ main (int argc, char * argv[]){
   WindowHandles[CREATION_WIN].win = create_window(starty, startx + COLS/2, LINES, COLS/2);
   WindowHandles[CREATION_WIN].updater = update_create_win;
   pwd = getenv("PWD");
-  strncpy(create_fields[SESSION_NAME][1], strrchr(pwd, '/') + 1, NAME_MAX);
-  strncpy(create_fields[SESSION_PATH][1], pwd, NAME_MAX);
+  set_name_from_path(pwd);
+  strncpy(create_fields[SESSION_PATH][1], pwd, PATH_MAX);
 
   active_win = 0;
   int delta_idx = 0;
@@ -177,6 +181,18 @@ main (int argc, char * argv[]){
         goto exit_loop;
       case CTRL_D:
         go = detach_session;
+        break;
+      case CTRL_F:
+        if(is_active(WindowHandles[CREATION_WIN].win)){
+          int sel_idx =WindowHandles[active_win].updater(WindowHandles[active_win].win, 0);
+          if(sel_idx == SESSION_PATH){
+            char p[PATH_MAX] = {0};
+            int rc = get_path_from_fzf(p, sizeof(p));
+            set_name_from_path(p);
+            memset(create_fields[SESSION_PATH][1], 0, PATH_MAX * sizeof(char));
+            strcpy(create_fields[SESSION_PATH][1], p);
+          }
+        }
         break;
       case KEY_F(1):
         active_win = SESSIONS_WIN;
@@ -285,6 +301,46 @@ exit_loop:
   go((char *)selection);
   return EXIT_SUCCESS;
 }
+
+void
+set_name_from_path(const char *p){
+  char tempp[PATH_MAX] = {0};
+  strcpy(tempp, p);
+
+  if(p[strlen(p)-1] == '/'){
+    tempp[strlen(p)-1] = 0;
+  }
+  strcpy(create_fields[SESSION_NAME][1], strrchr(tempp, '/') + 1);
+
+}
+int
+get_path_from_fzf(char *out, size_t outsz){
+  def_prog_mode();        
+  endwin();              
+
+  FILE *fp = popen("fzf --walker=dir --walker-root=\"$HOME\""
+      " --bind=tab:replace-query,enter:print-query", "r");
+  char line[4096];
+  int got = 0, status = -1;
+  if(fp){
+    got = fgets(line, sizeof line, fp) != NULL;
+    status = pclose(fp);
+  }
+
+  reset_prog_mode();        
+  clearok(curscr, TRUE);   
+  refresh();
+
+  if(!got || status != 0)  
+    return -1;
+
+  line[strcspn(line, "\n")] = '\0';
+  if(strlen(line) >= outsz)
+    return -1;
+  strcpy(out, line);
+  return 0;
+}
+
 void
 cleanup(){
   for(int i = 0; i < __NO_WINS; i++){
@@ -547,6 +603,14 @@ update_create_win(WINDOW *win, int sel_idx){
   wattron(win, A_BOLD);
   char *title="New Session";
   mvwprintw(win, 0, (mx - strlen(title))/2, "%s", title);
+
+  wattron(win, A_DIM);
+  char *keys1 = "<C-f> for fzf";
+  char *keys2= "+ <C-n> / - <C-p>";
+  mvwprintw(win, my - 3, (mx - strlen(keys1)) - 2 , "%s", keys1);
+  mvwprintw(win, my - 2, (mx - strlen(keys2)) - 2 , "%s", keys2);
+  wattroff(win, A_DIM);
+
   wattroff(win, A_BOLD);
 
   int section = 0;
@@ -556,7 +620,7 @@ update_create_win(WINDOW *win, int sel_idx){
     //Print the setting display first
     wattron(win, A_BOLD);
     if(i == CREATE_BUTTON)
-      mvwprintw(win,my-2,mx/2,"%s", create_fields[i][0]);
+      mvwprintw(win,i+section+2, mx/2,"%s", create_fields[i][0]);
     else
       mvwprintw(win,i+section+1,1,"%s", create_fields[i][0]);
     wattroff(win, A_BOLD);
