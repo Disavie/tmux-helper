@@ -495,6 +495,8 @@ update_inf_win(WINDOW *win, int sel_idx){
     wattron(win, A_BOLD);
     mvwprintw(win,i,1,"%s", info_names[i]);
     wattroff(win, A_BOLD);
+    if(sel[i] == 0) continue;
+
     if(i == TACTIVE || i  == TCREAT){
       time_t t = (time_t)strtol(sel[i], NULL, 10);
       struct tm tm;
