@@ -104,8 +104,9 @@ static int update_sessions_win(WINDOW *win, int sel_idx);
 static int update_create_win(WINDOW *win, int sel_idx);
 static int update_inf_win(WINDOW *win, int sel_idx);
 static int update_creation_values(void *val, int sel_idx);
-static int rename_session(int sel_idx);
+static int change_session_field(char *dest, int sel_idx, int fieldno);
 static void fork_exec(const char **cmd);
+static void tmux_fork_exec(const char **cmd);
 static int get_path_from_fzf(char *out, size_t outsz);
 static void set_name_from_path(const char *p);
 void cleanup();
@@ -206,19 +207,45 @@ main (int argc, char * argv[]){
       case 'r':
         if(is_active(WindowHandles[SESSIONS_WIN].win)){
           int sel_idx =WindowHandles[active_win].updater(WindowHandles[active_win].win, 0);
-          char *oldname = strdup(tmux_sessions[sel_idx][NAME]);
-          if(rename_session(sel_idx)){
-            //Restore oldname
-            strcpy(tmux_sessions[sel_idx][NAME], oldname);
-          }else{
-            const char *cmd[] = {"tmux", "rename-session", "-t", oldname, tmux_sessions[sel_idx][NAME], NULL};
+          char *oldname_ptr = tmux_sessions[sel_idx][NAME]; //For freeing
+          char oldname_cpy[NAME_MAX] = {0};
+          strcpy(oldname_cpy, tmux_sessions[sel_idx][NAME]);//For use in the cmd
+
+          char buffer[NAME_MAX] = {0};
+          strcpy(buffer, tmux_sessions[sel_idx][NAME]);
+          tmux_sessions[sel_idx][NAME] = buffer;
+          if(change_session_field(buffer, sel_idx, NAME) != -1 ){
+            const char *cmd[] = {"tmux", "rename-session", "-t", oldname_cpy, buffer, NULL};
+            tmux_sessions[sel_idx][NAME] = strdup(buffer);
+            free(oldname_ptr);
             fork_exec(cmd);
             get_tmux_sessions2();
           }
-          free(oldname);
         }
         break;
       case 'e':
+
+        if(is_active(WindowHandles[SESSIONS_WIN].win)){
+          int sel_idx =WindowHandles[active_win].updater(WindowHandles[active_win].win, 0);
+          char *oldpath_ptr = tmux_sessions[sel_idx][PATH]; //For freeing
+          char oldpath_cpy[PATH_MAX] = {0};
+          strcpy(oldpath_cpy, tmux_sessions[sel_idx][PATH]);//For use in the cmd
+
+          char buffer[PATH_MAX] = {0};
+          strcpy(buffer, tmux_sessions[sel_idx][PATH]);
+          tmux_sessions[sel_idx][PATH] = buffer;
+          if(change_session_field(buffer, sel_idx, PATH) != -1 ){
+            const char *cmd[] = {"tmux", "-C", 
+              "attach-session", "-t", tmux_sessions[sel_idx][NAME],
+              "-c", buffer,
+              NULL
+            };
+            tmux_sessions[sel_idx][PATH] = strdup(buffer);
+            free(oldpath_ptr);
+            tmux_fork_exec(cmd);
+            get_tmux_sessions2();
+          }
+        }
         break;
       case 'd':
         if(is_active(WindowHandles[SESSIONS_WIN].win)){
@@ -353,12 +380,12 @@ cleanup(){
 
 }
 int
-rename_session(int sel_idx){
+change_session_field(char *dest,int sel_idx, int fieldno){
   int c;
   for(;;){
     WINDOW *w = WindowHandles[INFO_WIN].win;
-    int y = 1 + (NAME - 1); //1-1 but if we add some other entries before NAME then itll work lol
-    int x = 1 + strlen(tmux_sessions[sel_idx][NAME]) + strlen(info_names[NAME]);
+    int y = 1 + (fieldno - 1); //1-1 but if we add some other entries before fieldno then itll work lol
+    int x = 1 + strlen(tmux_sessions[sel_idx][fieldno]) + strlen(info_names[fieldno]);
     wmove(w,y,x);
     wrefresh(w);
 
@@ -370,13 +397,13 @@ rename_session(int sel_idx){
       case KEY_ESCAPE:
         return 1;
       case  KEY_BACKSPACE:
-        tmux_sessions[sel_idx][NAME][strlen(tmux_sessions[sel_idx][NAME]) - 1] = '\0';
+        tmux_sessions[sel_idx][fieldno][strlen(tmux_sessions[sel_idx][fieldno]) - 1] = '\0';
         break;
       case '\n':
         return 0;
       default:
         if(c < 127 && c > 31 && c != DELIMITER[0]) //In range of "% thru ~", excluding DELIMITER which for now is ^
-          tmux_sessions[sel_idx][NAME][strlen(tmux_sessions[sel_idx][NAME])] = (char )c;
+          tmux_sessions[sel_idx][fieldno][strlen(tmux_sessions[sel_idx][fieldno])] = (char )c;
 
     }
     WindowHandles[INFO_WIN].updater(WindowHandles[INFO_WIN].win,sel_idx);
@@ -532,7 +559,7 @@ update_sessions_win(WINDOW *win, int sel_idx){
   mvwprintw(win, 0, (mx - strlen(title))/2, "%s", title);
 
   wattron(win, A_DIM);
-  char *keys = "[d]elete [r]ename";
+  char *keys = "[d]elete [r]ename [e]dit session dir";
   mvwprintw(win, my - 2, (mx - strlen(keys)) - 2 , "%s", keys);
   if(ac)wattroff(win, A_DIM);
 
@@ -680,6 +707,27 @@ fork_exec(const char **cmd){
 
   pid_t pid = fork();
   if(pid == 0){
+    execvp(cmd[0], (char **)cmd);
+    perror("shit.");
+    exit(EXIT_FAILURE);
+  }
+  int st;
+  wait(&st);
+};
+
+/*
+ * Forks and execs the cmd, waits before returning
+ * Special case for tmux-y commands where I need to unset TMUX
+ */
+void
+tmux_fork_exec(const char **cmd){
+
+  pid_t pid = fork();
+  if(pid == 0){
+    unsetenv("TMUX");
+    int dev_null = open("/dev/null", O_RDWR);
+    dup2(dev_null, STDIN_FILENO); //Send this to /dev/null
+    dup2(dev_null, STDOUT_FILENO); //Send this to /dev/null
     execvp(cmd[0], (char **)cmd);
     perror("shit.");
     exit(EXIT_FAILURE);

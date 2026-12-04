@@ -1,4 +1,5 @@
 #!/usr/bin/bash
+reset
 INSTALL_PATH="${HOME}/.local/bin/"
 OF="mgr"
 CC="gcc"
@@ -13,4 +14,3 @@ else
   $CC $FLAGS $SRC_FILES $INC -o $OF
 fi
 cp "./${OF}" "${INSTALL_PATH}${OF}"
-
