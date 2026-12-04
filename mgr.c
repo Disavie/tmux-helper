@@ -571,9 +571,10 @@ update_sessions_win(WINDOW *win, int sel_idx){
   }
 
 
+  int max_len = mx - 2 - 3; //-2 for borders, - 3 extra for the "n. "
   for(int i = 0; i < sess_count; i++){
     if(cur_sel == i) wattron(win, A_REVERSE);
-    mvwprintw(win,i+1,1,"%d. %s", i+1, tmux_sessions[i][0]);
+    mvwprintw(win,i+1,1,"%d. %-*s", i+1, max_len, tmux_sessions[i][0]);
     if(cur_sel == i) wattroff(win, A_REVERSE);
   }
   wrefresh(win);
