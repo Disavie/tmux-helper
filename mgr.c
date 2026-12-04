@@ -23,13 +23,18 @@
 #define KEY_ESCAPE 27
 
 
+#define SEL_ON(w) wattron(w, COLOR_PAIR(COLOR_GREEN));
+#define SEL_OFF(w) wattroff(w, COLOR_PAIR(COLOR_GREEN));
+
+
 typedef enum{
   __NAME = 0, //<Dont use this, its for the formatted active-indicated name
   NAME,
   ACTIVE_COUNT,
   PATH,
   TCREAT,
-  TACTIVE
+  TACTIVE,
+  ID
 }reported_info_idx;
 static const char *info_names[] = {
   NULL,
@@ -37,7 +42,8 @@ static const char *info_names[] = {
   "active windows:  ",
   "session path:    ",
   "created on:      ",
-  "last active:     "
+  "last active:     ",
+  "id:              "
 };
 #define INFO_FIELDS (sizeof(info_names)/sizeof(info_names[0]))
 
@@ -134,6 +140,8 @@ main (int argc, char * argv[]){
   raw();
   keypad(stdscr, true); //<  Allow function keys
   start_color();
+  use_default_colors();
+  init_pair(COLOR_GREEN, COLOR_GREEN, -1);
   curs_set(0);
   mousemask(ALL_MOUSE_EVENTS & ~REPORT_MOUSE_POSITION,NULL);
 
@@ -182,7 +190,7 @@ main (int argc, char * argv[]){
         goto exit_loop;
       case CTRL_D:
         go = detach_session;
-        break;
+        goto exit_loop;
       case CTRL_F:
         if(is_active(WindowHandles[CREATION_WIN].win)){
           int sel_idx =WindowHandles[active_win].updater(WindowHandles[active_win].win, 0);
@@ -420,7 +428,7 @@ void
 switch_to_session(void *sel){
   if(sel == NULL)
     return;
-  const char *cmd[] = {"tmux", "switch-client", "-t", (char *)sel, NULL};
+  const char *cmd[] = {"tmux", "switch-client", "-t", sel, NULL};
   execvp(cmd[0], (char **)cmd);
 }
 
@@ -428,7 +436,7 @@ void
 attach_to_session(void *sel){
   if(sel == NULL)
     return;
-  const char *cmd[] = {"tmux", "attach", "-t", (char *)sel, NULL};
+  const char *cmd[] = {"tmux", "attach", "-t", sel, NULL};
   execvp(cmd[0], (char **)cmd);
 }
 /*
@@ -507,6 +515,7 @@ dim_if_inactive(WINDOW * win, WINDOW *applicant) {
 int
 update_inf_win(WINDOW *win, int sel_idx){
   dim_if_inactive(WindowHandles[SESSIONS_WIN].win,win);
+  int ac = is_active(win);
   werase(win);
   box(win, 0, 0);
   wattron(win, A_BOLD);
@@ -553,7 +562,10 @@ update_sessions_win(WINDOW *win, int sel_idx){
   getmaxyx(win, my, mx);
 
   //Update info field
+  if(ac) SEL_ON(win)
   box(win, 0, 0);
+  SEL_OFF(win);
+
   wattron(win, A_BOLD);
   char *title="Active tmux Sessions";
   mvwprintw(win, 0, (mx - strlen(title))/2, "%s", title);
@@ -635,8 +647,10 @@ update_create_win(WINDOW *win, int sel_idx){
 
   int my, mx;
   getmaxyx(win, my, mx);
+  if(ac) SEL_ON(win)
+    box(win, 0, 0);
+  SEL_OFF(win);
 
-  box(win, 0, 0);
   wattron(win, A_BOLD);
   char *title="New Session";
   mvwprintw(win, 0, (mx - strlen(title))/2, "%s", title);
@@ -752,7 +766,8 @@ get_tmux_sessions2(){
                        "#{session_windows}"DELIMITER\
                        "#{session_path}"DELIMITER\
                        "#{session_created}"DELIMITER\
-                       "#{session_activity}";
+                       "#{session_activity}"DELIMITER\
+                       "#{session_id}";
 
     const char *cmd[] = {"tmux", "list-sessions", "-F", format, NULL};
     close(fd[PIPE_READ]);

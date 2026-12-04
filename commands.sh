@@ -7,5 +7,6 @@ tmux list-sessions -F "\
 session path: #{session_path},\
 (Created:#{t:session_created},\
 most recent activity: #{t:session_activity})\
+id: #{session_id})\
 "
 
