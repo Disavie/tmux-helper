@@ -188,9 +188,11 @@ main (int argc, char * argv[]){
           if(sel_idx == SESSION_PATH){
             char p[PATH_MAX] = {0};
             int rc = get_path_from_fzf(p, sizeof(p));
-            set_name_from_path(p);
-            memset(create_fields[SESSION_PATH][1], 0, PATH_MAX * sizeof(char));
-            strcpy(create_fields[SESSION_PATH][1], p);
+            if(strlen(p) != 0){
+              set_name_from_path(p);
+              memset(create_fields[SESSION_PATH][1], 0, PATH_MAX * sizeof(char));
+              strcpy(create_fields[SESSION_PATH][1], p);
+            }
           }
         }
         break;
@@ -310,6 +312,7 @@ set_name_from_path(const char *p){
   if(p[strlen(p)-1] == '/'){
     tempp[strlen(p)-1] = 0;
   }
+  memset(create_fields[SESSION_NAME][1], 0, NAME_MAX * sizeof(char));
   strcpy(create_fields[SESSION_NAME][1], strrchr(tempp, '/') + 1);
 
 }
@@ -318,8 +321,7 @@ get_path_from_fzf(char *out, size_t outsz){
   def_prog_mode();        
   endwin();              
 
-  FILE *fp = popen("fzf --walker=dir --walker-root=\"$HOME\""
-      " --bind=tab:replace-query,enter:print-query", "r");
+  FILE *fp = popen("fzf --walker=dir --walker-root=\"$HOME\"", "r");
   char line[4096];
   int got = 0, status = -1;
   if(fp){
