@@ -377,7 +377,10 @@ new_tmux_session(void * ignored){
   st = mkdirat(AT_FDCWD, path, S_IRWXU | S_IXGRP | S_IXOTH);
   //May fail, I don't really care
 
-  if(is_selected(CREATE_GIT_BUTTON));
+  if(is_selected(CREATE_GIT_BUTTON)){
+    const char *cmd[] = {"git", "-C", path, "init", NULL};
+    fork_exec(cmd);
+  }
   /*Create from within nested:
    * 1. new-session -s <name> -c <path> [-d]
    */
