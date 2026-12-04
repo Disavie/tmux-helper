@@ -6,6 +6,9 @@
 #include <unistd.h>
 #include <sys/wait.h>
 #include <string.h>
+#include <sys/stat.h>
+#include <fcntl.h>
+#include <limits.h>
 
 #define DELIMITER "^" //going to use this as a delimiter to tokenize the response, if this causes you problems idk maybe dont put ^ in your tmux session names. weirdo
 #define PIPE_READ 0
@@ -48,10 +51,8 @@ typedef enum{
 
   CREATE_BUTTON,
 }creation_info_idx;
-#define MAXLEN_NAME 128
-#define MAXLEN_PATH 128
-static char new_name[MAXLEN_NAME] = {0};
-static char new_path[MAXLEN_PATH] = {0};
+static char new_name[NAME_MAX] = {0};
+static char new_path[PATH_MAX] = {0};
 static char *create_fields[][2] = {
   //Printed                                 //Default Value
   {"session name:    ",                      new_name},
@@ -72,6 +73,7 @@ static const int bufsz = 1024;
 static int starty, startx;
 static int tmux_env;
 static int wcursx, wcursy;
+static const char *pwd;
 typedef struct{
   WINDOW *win;
   int (*updater)(WINDOW *, int);
@@ -138,16 +140,16 @@ main (int argc, char * argv[]){
   static int c;
   refresh();
   MEVENT ev;
-  char selection[MAXLEN_NAME];
+  char selection[NAME_MAX];
   WindowHandles[SESSIONS_WIN].win =  create_window(starty, startx, LINES/2, COLS/2); 
   WindowHandles[SESSIONS_WIN].updater =  update_sessions_win;
   WindowHandles[INFO_WIN].win =  create_window(LINES/2, startx, LINES - getmaxy(WindowHandles[SESSIONS_WIN].win), COLS/2); 
   WindowHandles[INFO_WIN].updater =  update_inf_win;
   WindowHandles[CREATION_WIN].win = create_window(starty, startx + COLS/2, LINES, COLS/2);
   WindowHandles[CREATION_WIN].updater = update_create_win;
-  char *pwd = getenv("PWD");
-  strncpy(create_fields[SESSION_NAME][1], strrchr(pwd, '/') + 1, MAXLEN_NAME);
-  strncpy(create_fields[SESSION_PATH][1], pwd, MAXLEN_NAME);
+  pwd = getenv("PWD");
+  strncpy(create_fields[SESSION_NAME][1], strrchr(pwd, '/') + 1, NAME_MAX);
+  strncpy(create_fields[SESSION_PATH][1], pwd, NAME_MAX);
 
   active_win = 0;
   int delta_idx = 0;
@@ -203,7 +205,7 @@ main (int argc, char * argv[]){
       case 'd':
         if(is_active(WindowHandles[SESSIONS_WIN].win)){
           int sel_idx = WindowHandles[active_win].updater(WindowHandles[active_win].win, 0); 
-          strncpy(selection, tmux_sessions[sel_idx][NAME], MAXLEN_NAME);
+          strncpy(selection, tmux_sessions[sel_idx][NAME], NAME_MAX);
           const char *cmd[] = {"tmux", "kill-session", "-t", selection, 0};
           fork_exec(cmd);
           get_tmux_sessions2();
@@ -255,13 +257,13 @@ main (int argc, char * argv[]){
         {
           int sel_idx = WindowHandles[active_win].updater(WindowHandles[active_win].win, 0); 
           if(WindowHandles[active_win].win == WindowHandles[SESSIONS_WIN].win){
-            strncpy(selection, tmux_sessions[sel_idx][NAME], MAXLEN_NAME);
+            strncpy(selection, tmux_sessions[sel_idx][NAME], NAME_MAX);
             goto exit_loop;
           }else if(is_active(WindowHandles[CREATION_WIN].win)){
             if(sel_idx == CREATE_BUTTON){
               new_tmux_session(NULL);
               if(is_selected(ATTACH_ON_CREATE_BUTTON)){
-                strncpy(selection, tmux_sessions[sel_idx][NAME], MAXLEN_NAME);
+                strncpy(selection, create_fields[SESSION_NAME][NAME], NAME_MAX);
                 goto exit_loop;
               }else{
                 get_tmux_sessions2();
@@ -344,15 +346,42 @@ attach_to_session(void *sel){
   const char *cmd[] = {"tmux", "attach", "-t", (char *)sel, NULL};
   execvp(cmd[0], (char **)cmd);
 }
+/*
+ * Thank you Carl Norum in 2010 for writing this for me
+ */
+static void _mkdirat(const char *dir) {
+  char tmp[256];
+  char *p = NULL;
+  size_t len;
 
+  snprintf(tmp, sizeof(tmp),"%s",dir);
+  len = strlen(tmp);
+  if (tmp[len - 1] == '/')
+    tmp[len - 1] = 0;
+  for (p = tmp + 1; *p; p++)
+    if (*p == '/') {
+      *p = 0;
+      mkdirat(AT_FDCWD, tmp, S_IRWXU);
+      *p = '/';
+    }
+}
 void
 new_tmux_session(void * ignored){
-  //All these items of create_fields should be checked prior to this function
+  //This funcion handles buttons being chcked except for the attach-on-create
+  int st;
+  char *path = create_fields[SESSION_PATH][1];
+  if(is_selected(CREATE_PARENT_DIRS_BUTTON)){
+    //Iterate and make all parents
+    _mkdirat(path);
+  }
+  st = mkdirat(AT_FDCWD, path, S_IRWXU | S_IXGRP | S_IXOTH);
+  //May fail, I don't really care
+
+  if(is_selected(CREATE_GIT_BUTTON));
   /*Create from within nested:
    * 1. new-session -s <name> -c <path> [-d]
    */
 #define  MAX_ARGS  16 // <Surely I won't need more than 16 args for one command bro
-  //command to create a named directory'd session but not attach
   const char *cmd[MAX_ARGS] = {\
     "tmux", "new-session",\
       "-s", create_fields[SESSION_NAME][1],\
@@ -366,7 +395,6 @@ new_tmux_session(void * ignored){
     perror("shit.");
     exit(EXIT_FAILURE);
   }
-  int st;
   wait(&st);
 #undef MAX_ARGS
 }
@@ -441,7 +469,7 @@ update_sessions_win(WINDOW *win, int sel_idx){
   mvwprintw(win, 0, (mx - strlen(title))/2, "%s", title);
 
   wattron(win, A_DIM);
-  char *keys = "[d]elete [r]ename [e]dit";
+  char *keys = "[d]elete [r]ename";
   mvwprintw(win, my - 2, (mx - strlen(keys)) - 2 , "%s", keys);
   wattroff(win, A_DIM);
 
@@ -472,7 +500,6 @@ update_creation_values(void * val, int sel_idx){
     case SESSION_NAME:
     case SESSION_PATH:
       {
-        //TO DO make sure this doesnt go longer than MAXLEN_NAME or MAXLEN_PATH
         //Extract below into own function
         char *field = create_fields[sel_idx][1];
         int c = *(int *)val;
@@ -520,6 +547,7 @@ update_create_win(WINDOW *win, int sel_idx){
   wattroff(win, A_BOLD);
 
   int section = 0;
+  int max_len = getmaxx(win) - strlen(create_fields[SESSION_PATH][0]) - 2; // < added -2 to not overwrite borders
   for(int i = 0; i < CREATE_FIELDS; i++){
     if(cur_sel == i && ac) wattron(win, A_REVERSE);
     //Print the setting display first
@@ -551,7 +579,7 @@ update_create_win(WINDOW *win, int sel_idx){
       case SESSION_PATH:
         {
           const char *field = create_fields[i][1];
-          mvwprintw(win, i+section+1, 1 + strlen(create_fields[i][0]), "%.*s", (int)strlen(field), field);
+          mvwprintw(win, i+section+1, 1 + strlen(create_fields[i][0]), "%.*s", max_len, field);
           if(cur_sel == i){
             getyx(win, wcursy, wcursx);
           }
