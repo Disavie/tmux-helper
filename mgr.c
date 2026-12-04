@@ -43,10 +43,10 @@ typedef enum{
   SESSION_NAME,
   SESSION_PATH,
 
-  AUTOSAVE_BUTTON,
   ATTACH_ON_CREATE_BUTTON,
   CREATE_GIT_BUTTON,
   CREATE_PARENT_DIRS_BUTTON,
+  AUTOSAVE_BUTTON,
   INCLUDE_BUILD_SCRIPTS_BUTTON,
 
   CREATE_BUTTON,
@@ -57,10 +57,10 @@ static char *create_fields[][2] = {
   //Printed                                 //Default Value
   {"session name:    ",                      new_name},
   {"session path:    ",                      new_path},
-  {"[ ] autosave session on detach? (TODO)",  " "},
   {"[ ] attach on creation?",                 "x"},
   {"[ ] start a git repo?",                   "x"},
   {"[ ] create parent directories if needed?","x"},
+  {"[ ] autosave session on detach? (TODO)",  " "},
   {"[ ] include build scripts? (TODO)",       " "},
   {"[LETS GO]",                               " "},
 };
@@ -378,7 +378,7 @@ new_tmux_session(void * ignored){
   //May fail, I don't really care
 
   if(is_selected(CREATE_GIT_BUTTON)){
-    const char *cmd[] = {"git", "-C", path, "init", NULL};
+    const char *cmd[] = {"git", "-C", path, "init", "-q", NULL};
     fork_exec(cmd);
   }
   /*Create from within nested:
@@ -442,7 +442,7 @@ update_inf_win(WINDOW *win, int sel_idx){
       struct tm tm;
       char out[64];
       localtime_r(&t, &tm);
-      strftime(out, sizeof out, "%Y-%m-%d %H:%M:%S", &tm);
+      strftime(out, sizeof out, "%a, %I:%M:%S %p (%D)", &tm);
       wprintw(win,"%.*s",max_len, out);
 
     }else
