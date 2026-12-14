@@ -48,8 +48,8 @@ static const char *info_names[] = {
 #define INFO_FIELDS (sizeof(info_names)/sizeof(info_names[0]))
 
 typedef enum{
-  SESSION_NAME,
   SESSION_PATH,
+  SESSION_NAME,
   CREATE_BUTTON,
 
   SECT1_BREAK,
@@ -64,12 +64,12 @@ static char new_name[NAME_MAX] = {0};
 static char new_path[PATH_MAX] = {0};
 static char *create_fields[][2] = {
   //Printed                                 //Default Value
-  {"session name:    ",                      new_name},
   {"session path:    ",                      new_path},
+  {"session name:    ",                      new_name},
   {"[CREATE]",                               " "},
   {"",                                       NULL},
-  {"[ ] attach on creation?",                 " "},
-  {"[ ] start a git repo?",                   "x"},
+  {"[ ] attach on creation?",                 "x"},
+  {"[ ] start a git repo? (doesn't clobber)", "x"},
   {"[ ] create parent directories if needed?","x"},
   {"[ ] autosave session on detach? (TODO)",  " "},
   {"[ ] include build scripts? (TODO)",       " "},
@@ -178,10 +178,12 @@ main (int argc, char * argv[]){
     }
 
     if(is_active(WindowHandles[CREATION_WIN].win)){
-      WINDOW *w = WindowHandles[CREATION_WIN].win;
-      curs_set(1);
-      wmove(w, wcursy, wcursx);
-      wrefresh(w);
+      WindowHandle wh = WindowHandles[CREATION_WIN];
+      if(wh.updater(wh.win,0) <  CREATE_BUTTON){
+        curs_set(1);
+        wmove(wh.win, wcursy, wcursx);
+        wrefresh(wh.win);
+      }
     }
 
     c = getch();
@@ -189,6 +191,7 @@ main (int argc, char * argv[]){
     delta_idx = 0;
     switch (c){
       case CTRL_C:
+        go = NULL;
         goto exit_loop;
       case CTRL_D:
         go = detach_session;
@@ -269,8 +272,10 @@ main (int argc, char * argv[]){
 
 
       case 'q':
-        if(is_active(WindowHandles[SESSIONS_WIN].win) || WindowHandles[CREATION_WIN].updater(WindowHandles[CREATION_WIN].win,0) > SESSION_PATH)
+        if(is_active(WindowHandles[SESSIONS_WIN].win) || WindowHandles[CREATION_WIN].updater(WindowHandles[CREATION_WIN].win,0) > SESSION_PATH){
+          go = NULL;
           goto exit_loop;
+        }
         else
           break;
       case '\t':
@@ -337,7 +342,8 @@ main (int argc, char * argv[]){
 exit_loop:
   cleanup();
   //Here we go!
-  go((char *)selection);
+  if(go != NULL)
+    go((char *)selection);
   return EXIT_SUCCESS;
 }
 
@@ -358,7 +364,7 @@ get_path_from_fzf(char *out, size_t outsz){
   def_prog_mode();        
   endwin();              
 
-  FILE *fp = popen("fzf --walker=dir --walker-root=\"$HOME\"", "r");
+  FILE *fp = popen("fzf --walker=dir,hidden --walker-root=\"$HOME\"", "r");
   char line[4096];
   int got = 0, status = -1;
   if(fp){
